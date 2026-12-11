@@ -6,6 +6,7 @@ import {
   Field,
   FilterBar,
   Input,
+  LoadingState,
   Select,
   Table,
   TableBody,
@@ -131,18 +132,6 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
       <EntityListPage
         className="mx-auto max-w-5xl"
         title="Links"
-        status={
-          !links
-            ? error
-              ? "error"
-              : "loading"
-            : visible.length
-              ? "ready"
-              : needle && scoped.length
-                ? "no-results"
-                : "empty"
-        }
-        error={error}
         actions={
           <Button
             ref={newButton}
@@ -162,6 +151,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
               <TabsTrigger
                 ref={scope === "personal" ? activeTab : undefined}
                 value="personal"
+                id="personal-tab"
                 aria-controls="link-results"
               >
                 Personal
@@ -169,6 +159,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
               <TabsTrigger
                 ref={scope === "team" ? activeTab : undefined}
                 value="team"
+                id="team-tab"
                 aria-controls="link-results"
               >
                 Team
@@ -176,7 +167,13 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
             </TabsList>
           </Tabs>
         }
-        filters={
+      >
+        <div
+          id="link-results"
+          role="tabpanel"
+          aria-labelledby={`${scope}-tab`}
+          className="grid gap-4"
+        >
           <FilterBar
             ref={searchBar}
             search={{
@@ -204,118 +201,122 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
               </Select>
             </div>
           </FilterBar>
-        }
-        emptyState={
-          <EmptyState
-            title={
-              scope === "team" && !orgs.length
-                ? "Create or join an organization to share links."
-                : "No links yet."
-            }
-          />
-        }
-        noResultsState={
-          <EmptyState
-            title="No matching links."
-            actions={
-              <Button variant="outline" type="button" onClick={clearSearch}>
-                Clear search
-              </Button>
-            }
-          />
-        }
-        id="link-results"
-      >
-        {error && (
-          <p role="alert" className="text-status-danger">
-            {error}
-          </p>
-        )}
-        <Table
-          className="table-fixed"
-          aria-label={scope === "team" ? "Team links" : "Personal links"}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Shortcut</TableHead>
-              <TableHead scope="col" numeric className="w-14 sm:w-20">
-                Hits
-              </TableHead>
-              <TableHead scope="col" className="w-24 sm:w-36">
-                Last used
-              </TableHead>
-              <TableHead scope="col" className="w-16 text-right">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((link) => (
-              <TableRow key={link.id}>
-                <TableCell className="whitespace-normal">
-                  <a
-                    className="block truncate font-medium text-text-link underline-offset-4 hover:underline focus-visible:underline"
-                    title={`w/${link.slug}`}
-                    href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
-                  >
-                    w/{link.slug}
-                  </a>
-                  {link.org && (
-                    <span
-                      className="block truncate text-ui text-text-muted"
-                      title={link.org.name}
-                    >
-                      {link.org.name}
-                    </span>
-                  )}
-                  <span
-                    className="block truncate text-ui text-text-muted"
-                    title={link.url}
-                  >
-                    {link.url}
-                  </span>
-                  {link.description && (
-                    <span
-                      className="block truncate text-ui text-text-muted"
-                      title={link.description}
-                    >
-                      {link.description}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell numeric>{numberFormat.format(link.hits)}</TableCell>
-                <TableCell className="whitespace-normal text-ui text-text-muted">
-                  {link.lastUsedAt ? (
-                    <time
-                      dateTime={link.lastUsedAt}
-                      title={exactDate.format(new Date(link.lastUsedAt))}
-                    >
-                      {dateFormat.format(new Date(link.lastUsedAt))}
-                    </time>
-                  ) : (
-                    "Never"
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                    onClick={(event) =>
-                      openEditor({ link }, event.currentTarget)
-                    }
-                  >
-                    Edit
+          {error && (
+            <p role="alert" className="text-status-danger">
+              {error}
+            </p>
+          )}
+          {!links ? (
+            !error && <LoadingState />
+          ) : !visible.length ? (
+            needle && scoped.length ? (
+              <EmptyState
+                title="No matching links."
+                actions={
+                  <Button variant="outline" type="button" onClick={clearSearch}>
+                    Clear search
                   </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={
+                  scope === "team" && !orgs.length
+                    ? "Create or join an organization to share links."
+                    : "No links yet."
+                }
+              />
+            )
+          ) : (
+            <Table
+              className="table-fixed"
+              aria-label={scope === "team" ? "Team links" : "Personal links"}
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Shortcut</TableHead>
+                  <TableHead scope="col" numeric className="w-14 sm:w-20">
+                    Hits
+                  </TableHead>
+                  <TableHead scope="col" className="w-24 sm:w-36">
+                    Last used
+                  </TableHead>
+                  <TableHead scope="col" className="w-16 text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visible.map((link) => (
+                  <TableRow key={link.id}>
+                    <TableCell className="whitespace-normal">
+                      <a
+                        className="block truncate font-medium text-text-default underline underline-offset-4 hover:text-text-muted"
+                        title={`w/${link.slug}`}
+                        href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
+                      >
+                        w/{link.slug}
+                      </a>
+                      {link.org && (
+                        <span
+                          className="block truncate text-ui text-text-muted"
+                          title={link.org.name}
+                        >
+                          {link.org.name}
+                        </span>
+                      )}
+                      <span
+                        className="block truncate text-ui text-text-muted"
+                        title={link.url}
+                      >
+                        {link.url}
+                      </span>
+                      {link.description && (
+                        <span
+                          className="block truncate text-ui text-text-muted"
+                          title={link.description}
+                        >
+                          {link.description}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell numeric>
+                      {numberFormat.format(link.hits)}
+                    </TableCell>
+                    <TableCell className="whitespace-normal text-ui text-text-muted">
+                      {link.lastUsedAt ? (
+                        <time
+                          dateTime={link.lastUsedAt}
+                          title={exactDate.format(new Date(link.lastUsedAt))}
+                        >
+                          {dateFormat.format(new Date(link.lastUsedAt))}
+                        </time>
+                      ) : (
+                        "Never"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
+                        onClick={(event) =>
+                          openEditor({ link }, event.currentTarget)
+                        }
+                      >
+                        Edit
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       </EntityListPage>
       {editor && (
-        <LinkDialog
+        <LinkEditor
           editor={editor}
           scope={scope}
           orgs={orgs}
@@ -342,7 +343,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
   );
 }
 
-function LinkDialog({
+function LinkEditor({
   editor,
   scope,
   orgs,
@@ -408,9 +409,10 @@ function LinkDialog({
     <Dialog
       open
       title={deleting ? "Delete link?" : editing ? "Edit link" : "New link"}
-      dismissible={false}
+      dismissible={!busy}
       onClose={onClose}
       contentProps={{
+        className: "[&>[data-slot=dialog-close]]:hidden",
         "aria-describedby": deleting ? "delete-link-description" : undefined,
         onEscapeKeyDown: (event) => {
           if (busy) event.preventDefault();

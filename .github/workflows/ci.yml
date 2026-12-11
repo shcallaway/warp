@@ -19,4 +19,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
+      - run: bun x --no-install gui-check --ratchet
+        working-directory: apps/web
       - run: bun run build
