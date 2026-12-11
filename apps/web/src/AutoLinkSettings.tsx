@@ -1,3 +1,12 @@
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  Input,
+  LoadingState,
+  SettingsSection,
+} from "@shcallaway/gui";
 import type { Settings, UpdateSettingsInput } from "@warp/shared";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./lib/api";
@@ -45,13 +54,13 @@ function ExtensionScan() {
   }, []);
   if (!extension)
     return (
-      <p className="muted">
+      <p className="text-text-muted">
         Connect the Warp Chrome extension to scan browsing history.
       </p>
     );
   return (
     <>
-      <p className="muted">
+      <p className="text-text-muted">
         {extension.historyPermission
           ? "Browsing history enabled."
           : "Browsing history not granted."}{" "}
@@ -61,10 +70,10 @@ function ExtensionScan() {
         {extension.lastCheckAt &&
           `Last scan: ${new Date(extension.lastCheckAt).toLocaleString()} (${extension.lastCreated} created).`}
       </p>
-      <div className="actions">
+      <div className="flex flex-wrap items-center gap-2">
         {extension.historyPermission && (
-          <button
-            className="secondary"
+          <Button
+            variant="ghost"
             type="button"
             disabled={pending}
             onClick={() => {
@@ -88,11 +97,11 @@ function ExtensionScan() {
             }}
           >
             Scan now
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="button"
-          className="secondary"
+          variant="ghost"
           onClick={() =>
             window.postMessage(
               { type: "warp:web-open-extension-options" },
@@ -101,7 +110,7 @@ function ExtensionScan() {
           }
         >
           Extension options
-        </button>
+        </Button>
       </div>
       {scan && <p role="status">{scan}</p>}
     </>
@@ -114,6 +123,7 @@ export function AutoLinkSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -153,11 +163,12 @@ export function AutoLinkSettings() {
   }
 
   return (
-    <section aria-labelledby="auto-links-title">
-      <h2 id="auto-links-title">Auto-links</h2>
+    <SettingsSection title="Auto-links">
       <ExtensionScan />
+      {!settings && !error && <LoadingState />}
       {settings && (
         <form
+          className="grid max-w-md gap-3"
           key={JSON.stringify(settings)}
           onSubmit={(event) => {
             event.preventDefault();
@@ -170,37 +181,40 @@ export function AutoLinkSettings() {
           }}
         >
           {settings.anthropicKeyInvalid && (
-            <p role="alert">
+            <p role="alert" className="text-status-danger">
               Anthropic rejected the stored key. Replace it to resume creating
               auto-links.
             </p>
           )}
-          <label>
-            {settings.hasAnthropicKey
-              ? "Replace Anthropic API key"
-              : "Anthropic API key"}
-            <input
+          <Field
+            label={
+              settings.hasAnthropicKey
+                ? "Replace Anthropic API key"
+                : "Anthropic API key"
+            }
+            hint={
+              settings.hasAnthropicKey
+                ? `Stored key ends in ${settings.anthropicKeyLast4}.`
+                : undefined
+            }
+          >
+            <Input
               type="password"
               value={key}
               autoComplete="off"
               onChange={(event) => setKey(event.target.value)}
             />
-          </label>
-          {settings.hasAnthropicKey && (
-            <small>Stored key ends in {settings.anthropicKeyLast4}.</small>
-          )}
-          <label className="checkbox">
-            <input
-              type="checkbox"
+          </Field>
+          <label className="flex items-center gap-2 p-2">
+            <Checkbox
               name="enabled"
               defaultChecked={settings.autoLinksEnabled}
               disabled={!settings.hasAnthropicKey && !key.trim()}
             />
             Enable auto-links
           </label>
-          <label>
-            Maximum auto-links
-            <input
+          <Field label="Maximum auto-links">
+            <Input
               type="number"
               name="limit"
               min="1"
@@ -209,37 +223,49 @@ export function AutoLinkSettings() {
               required
               defaultValue={settings.maxAutoLinks}
             />
-          </label>
+          </Field>
           {settings.lastAutoRunAt && (
-            <small>
+            <small className="text-text-muted">
               Last run:{" "}
               <time dateTime={settings.lastAutoRunAt}>
                 {new Date(settings.lastAutoRunAt).toLocaleString()}
               </time>
             </small>
           )}
-          <div className="actions">
-            <button type="submit" disabled={busy}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={busy}>
               Save settings
-            </button>
+            </Button>
             {settings.hasAnthropicKey && (
-              <button
+              <Button
                 type="button"
-                className="secondary"
+                variant="ghost"
                 disabled={busy}
-                onClick={() => {
-                  if (confirm("Remove the key and disable auto-links?"))
-                    void save({ removeAnthropicKey: true });
-                }}
+                onClick={() => setRemoving(true)}
               >
                 Remove key
-              </button>
+              </Button>
             )}
           </div>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
+      <ConfirmDialog
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Remove the key and disable auto-links?"
+        confirmLabel="Remove key"
+        destructive
+        onConfirm={() => {
+          setRemoving(false);
+          void save({ removeAnthropicKey: true });
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-status-danger">
+          {error}
+        </p>
+      )}
       {notice && <p role="status">{notice}</p>}
-    </section>
+    </SettingsSection>
   );
 }
