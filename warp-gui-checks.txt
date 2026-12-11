@@ -2,3 +2,94 @@ $ bun run typecheck
 $ bun run --filter '*' typecheck
 @warp/shared typecheck: Exited with code 0
 @warp/mcp typecheck: Exited with code 0
+web typecheck: Exited with code 0
+api typecheck: Exited with code 0
+
+$ bun run lint
+$ biome check .
+Checked 35 files in 76ms. No fixes applied.
+
+$ bun run build
+$ bun run --filter api build && bun run --filter @warp/mcp build && bun run --filter web build && bun run build:extension
+api build: Bundled 1545 modules in 353ms
+api build: 
+api build:   index.js  5.34 MB  (entry point)
+api build: 
+api build: Exited with code 0
+@warp/mcp build: Bundled 245 modules in 54ms
+@warp/mcp build: 
+@warp/mcp build:   index.js  0.74 MB  (entry point)
+@warp/mcp build: 
+@warp/mcp build: Exited with code 0
+web build: vite v7.3.7 building client environment for production...
+web build: transforming...
+web build: ✓ 2395 modules transformed.
+web build: rendering chunks...
+web build: computing gzip size...
+web build: dist/index.html                                                   0.57 kB │ gzip:   0.34 kB
+web build: dist/assets/jetbrains-mono-greek-400-normal-C190GLew.woff2        4.23 kB
+web build: dist/assets/jetbrains-mono-greek-500-normal-JpySY46c.woff2        4.28 kB
+web build: dist/assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2     5.33 kB
+web build: dist/assets/jetbrains-mono-cyrillic-500-normal-DmUKJPL_.woff2     5.36 kB
+web build: dist/assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff    5.37 kB
+web build: dist/assets/jetbrains-mono-vietnamese-500-normal-DNRqzVM1.woff    5.48 kB
+web build: dist/assets/jetbrains-mono-greek-400-normal-B9oWc5Lo.woff         5.66 kB
+web build: dist/assets/jetbrains-mono-greek-500-normal-D7SFKleX.woff         5.72 kB
+web build: dist/assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff      6.98 kB
+web build: dist/assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff      7.02 kB
+web build: dist/assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2    7.34 kB
+web build: dist/assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2    7.53 kB
+web build: dist/assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff    10.13 kB
+web build: dist/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2          10.25 kB
+web build: dist/assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff    10.34 kB
+web build: dist/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2           11.23 kB
+web build: dist/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2            18.75 kB
+web build: dist/assets/inter-greek-wght-normal-CkhJZR-_.woff2               19.00 kB
+web build: dist/assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2       21.17 kB
+web build: dist/assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2       21.83 kB
+web build: dist/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2        25.96 kB
+web build: dist/assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff        27.50 kB
+web build: dist/assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff        28.21 kB
+web build: dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2               48.26 kB
+web build: dist/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2           85.07 kB
+web build: dist/assets/index-BDKIFCBR.css                                   90.47 kB │ gzip:  27.20 kB
+web build: dist/assets/index-Bh6mVFyU.js                                   462.56 kB │ gzip: 143.89 kB
+web build: ✓ built in 3.05s
+web build: Exited with code 0
+$ bun extension/build.mjs
+Chrome extension built in extension/dist
+
+$ (cd apps/web && bun x --no-install gui-check --ratchet)
+gui-check 2.0.1  web  10 files scanned  (report-only, ratchet)
+
+E1  raw colour, size and motion literals outside the tokens: 0
+
+E2  deprecated imports, local duplicates and vendored copies of gui: 0
+
+E3  dark: utilities, redeclared gui tokens, color-scheme: 0
+
+E5  text below 11px: 0
+
+E6  gui pin behind the latest published version: n/a
+    note: latest published version unknown (set GH_PACKAGES_TOKEN or run gh auth login); E6 not counted
+
+E7  route files without a page template, eyebrows off marketing: 0
+
+A1  agent instructions missing or outdated: 0
+
+baseline .gui-check-baseline.json: none above
+
+$ docker compose up --build -d --wait
+ Container warp-gui-qa-postgres-1  Healthy
+ Container warp-gui-qa-api-1  Healthy
+ Container warp-gui-qa-api-1  Healthy
+ Container warp-gui-qa-postgres-1  Healthy
+ Container warp-gui-qa-web-1  Healthy
+NAME                     IMAGE             COMMAND                  SERVICE    CREATED          STATUS                   PORTS
+warp-gui-qa-api-1        warp-gui-qa-api   "/usr/local/bin/dock…"   api        12 seconds ago   Up 5 seconds (healthy)   127.0.0.1:5173->5173/tcp
+warp-gui-qa-postgres-1   postgres:16       "docker-entrypoint.s…"   postgres   12 seconds ago   Up 7 seconds (healthy)   5432/tcp
+warp-gui-qa-web-1        warp-gui-qa-web   "/usr/local/bin/dock…"   web        8 seconds ago    Up 2 seconds (healthy)   
+
+Browser smoke
+PASS: local magic-link sign-in and configured OIDC button label; search/clear, hits/recent sorts, keyboard tabs, link create/edit/delete, Escape and focus return, settings PUT.
+PASS: 32 before/after browser screenshots (390/1440, light/dark; login, links, edit dialog and settings), no horizontal page overflow or unhandled page errors.
