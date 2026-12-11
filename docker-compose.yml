@@ -1,0 +1,62 @@
+# Loopback quickstart, not a production deployment. See README.md.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run the README secret setup}
+      POSTGRES_DB: warp
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d warp"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # HTTP MCP is mounted at /mcp by the API; no second server is required.
+  api:
+    build:
+      context: .
+      target: api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/warp
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run the README secret setup}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?run the README secret setup}
+      LOCAL_EMAIL_LOG: "true"
+      APP_URL: http://localhost:5173
+      API_URL: http://localhost:5173
+      HOST: 127.0.0.1
+      PORT: "3001"
+    ports:
+      # web shares this network namespace and owns the port 5173 listener.
+      - "127.0.0.1:5173:5173"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:3001/health')).ok) process.exit(1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      target: web
+    network_mode: service:api
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    environment:
+      HOST: 0.0.0.0
+      PORT: "5173"
+      LOCAL_API_PROXY: http://127.0.0.1:3001
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:5173/healthz')).ok) process.exit(1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

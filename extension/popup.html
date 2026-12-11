@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Warp</title>
+<link rel="stylesheet" href="style.css">
+<main class="popup">
+  <header><h1>Warp</h1><button id="new" hidden>New link</button></header>
+  <p id="status" role="status"></p>
+  <form id="token-form" hidden>
+    <p>Sign in on the dashboard, or use a personal API token in this browser.</p>
+    <label>API token <input id="token" type="password" autocomplete="off" required></label>
+    <button>Save token</button>
+  </form>
+  <div id="search" hidden>
+    <input id="query" type="search" placeholder="Find a link" aria-label="Find a link" autofocus>
+    <select id="scope" aria-label="Link namespace" hidden></select>
+    <p id="empty" role="status"></p>
+    <ul id="links" aria-label="Warp links"></ul>
+  </div>
+  <section id="last-warp" hidden>
+    <p id="last-label"></p>
+    <button id="reroll" class="secondary">Re-roll</button>
+  </section>
+  <footer>
+    <button id="dashboard" class="secondary" hidden>Dashboard</button>
+    <button id="scan" class="secondary" hidden>Scan now</button>
+    <button id="options" class="secondary">Options</button>
+    <button id="forget" class="secondary" hidden>Forget token</button>
+  </footer>
+  <p id="scan-status" role="status"></p>
+</main>
+<script type="module" src="popup.js"></script>
+</html>

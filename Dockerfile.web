@@ -1,0 +1,19 @@
+# Static web image. Supply Vite origins as build args (not runtime variables).
+FROM oven/bun:1.4.4 AS build
+WORKDIR /app
+COPY --chown=bun:bun . .
+RUN chown bun:bun /app
+USER bun
+ARG VITE_API_URL
+ARG VITE_TAILNET_APP_URL
+ARG VITE_TAILNET_API_URL
+RUN bun install --frozen-lockfile && bun run --filter web build
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
+WORKDIR /srv
+COPY --from=build /app/apps/web/dist ./dist
+COPY --from=build /app/apps/web/serve.ts ./serve.ts
+ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0
+EXPOSE 8080
+USER bun
+CMD ["bun", "serve.ts"]

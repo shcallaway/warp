@@ -1,0 +1,58 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+body { margin: 0; }
+main { max-width: 55rem; margin: auto; padding: 1.5rem 1rem 3rem; }
+header, .actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+section { margin-top: 2rem; }
+h1, h2 { line-height: 1.2; }
+h1 { margin: 0; }
+h2 { font-size: 1.2rem; }
+form, label { display: grid; gap: .35rem; }
+form { gap: .65rem; justify-items: start; }
+label { width: min(100%, 28rem); }
+input, select, button { box-sizing: border-box; font: inherit; padding: .35rem .6rem; border-radius: .35rem; }
+input, select { width: 100%; border: 1px solid GrayText; }
+button { background: CanvasText; color: Canvas; border: 1px solid transparent; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+button.secondary { color: CanvasText; background: transparent; text-decoration: underline; }
+.invite { margin-top: 1.5rem; }
+ul { padding: 0; list-style: none; }
+li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .45rem 0; }
+li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.muted, small { color: light-dark(#565a63, #adb1ba); }
+.tabs { display: flex; gap: .35rem; margin-block: .75rem 1rem; }
+.tabs button { background: transparent; color: CanvasText; }
+.tabs button[aria-selected=true] { background: light-dark(#e9ebf0, #383b43); font-weight: 600; }
+.link-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; margin-block-end: 1rem; }
+.link-tools label { width: auto; }
+.link-table { width: 100%; border-collapse: separate; border-spacing: 0 .25rem; table-layout: fixed; font-size: .9rem; }
+.link-table th { color: light-dark(#565a63, #adb1ba); font-weight: 500; text-align: left; }
+.link-table td, .link-table th { padding: .55rem .65rem; }
+.link-table tbody tr:nth-child(odd) { background: light-dark(#f3f4f6, #282a30); }
+.link-table td:first-child { border-radius: .4rem 0 0 .4rem; }
+.link-table td:last-child { border-radius: 0 .4rem .4rem 0; }
+.link-table th.hits { width: 4rem; }
+.link-table .hits { text-align: right; font-variant-numeric: tabular-nums; }
+.link-table th:nth-child(3) { width: 7rem; }
+.link-table th:last-child { width: 3.5rem; }
+.link-table td:last-child button { padding-inline: 0; }
+.link-details { overflow-wrap: anywhere; }
+.link-details a { font-weight: 600; }
+.team-name, .destination { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+dialog { box-sizing: border-box; width: min(29rem, calc(100% - 2rem)); border: 0; border-radius: .65rem; padding: 1.4rem; color: CanvasText; background: Canvas; box-shadow: 0 .6rem 3rem #0004; }
+dialog::backdrop { background: #0008; }
+dialog h2 { margin-block-start: 0; }
+dialog label { width: 100%; }
+.dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; width: 100%; margin-block-start: .6rem; }
+.delete-action { margin-inline-end: auto; }
+@media (max-width: 480px) {
+  .link-table td, .link-table th { padding-inline: .3rem; }
+  .link-table th.hits { width: 2.65rem; }
+  .link-table th:nth-child(3) { width: 5rem; }
+  .link-table th:last-child { width: 2.5rem; }
+  .link-tools { gap: .5rem; }
+}
+
+.checkbox { display: flex; align-items: center; gap: .5rem; }
+.checkbox input { width: auto; margin: 0; }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warp options</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <h1>Warp options</h1>
+  <form id="connection">
+    <label>Server URL <input id="server" type="url" required></label>
+    <label>API URL <input id="api" type="url" aria-describedby="api-hint"></label>
+    <small id="api-hint">Leave blank if the API and dashboard share an origin.</small>
+    <button>Connect</button>
+  </form>
+  <p id="connection-status" role="status"></p>
+  <section>
+    <h2>Optional permissions</h2>
+    <label class="toggle"><input type="checkbox" id="history"> Browsing history</label>
+    <p>Find frequent pages for auto-links and suggest destinations when you re-roll. Warp only sends shortlisted candidates to your server.</p>
+    <label class="toggle"><input type="checkbox" id="feedback"> Page feedback</label>
+    <p>Show which link matched and the result of a re-roll on destination pages. Chrome asks for access to all sites because a link can land anywhere.</p>
+  </section>
+  <section>
+    <h2>Shortcuts</h2>
+    <p>Try <code>http://go/example</code> or <code>http://w/example</code>. For autocomplete, type <kbd>w</kbd> then Space.</p>
+    <button id="shortcuts" class="secondary">Change re-roll shortcut</button>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script type="module" src="options.js"></script>
+</html>

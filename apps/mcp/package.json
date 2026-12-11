@@ -1,0 +1,23 @@
+{
+  "name": "@warp/mcp",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/http.ts"
+  },
+  "scripts": {
+    "stdio": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "bun build --target bun src/index.ts --outdir dist"
+  },
+  "dependencies": {
+    "@hono/mcp": "^0.2.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "hono": "^4.13.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.9.0"
+  }
+}
