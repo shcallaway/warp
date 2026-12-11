@@ -1,3 +1,22 @@
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  EntityListPage,
+  Field,
+  FilterBar,
+  Input,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@shcallaway/gui";
 import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
 import type { Link } from "@warp/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -31,9 +50,15 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
       create: location.pathname === "/new" || params.has("slug"),
     };
   });
-  const tabRefs = useRef<Partial<Record<Scope, HTMLButtonElement | null>>>({});
   const newButton = useRef<HTMLButtonElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
+  const searchBar = useRef<HTMLDivElement>(null);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  const openingControl = useRef<HTMLElement | null>(null);
+
+  function openEditor(next: Editor, control: HTMLElement) {
+    openingControl.current = control;
+    setEditor(next);
+  }
 
   useEffect(() => {
     let active = true;
@@ -96,194 +121,212 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
       );
     });
 
+  function clearSearch() {
+    setQuery("");
+    searchBar.current?.querySelector("input")?.focus();
+  }
+
   return (
-    <section aria-labelledby="links-title">
-      <div className="actions">
-        <h2 id="links-title">Links</h2>
-        <button
-          ref={newButton}
-          type="button"
-          disabled={!links || (scope === "team" && !orgs.length)}
-          onClick={() => setEditor({ slug: "" })}
-        >
-          New link
-        </button>
-      </div>
-      <div className="tabs" role="tablist" aria-label="Link scope">
-        {(["personal", "team"] as const).map((tab) => (
-          <button
-            key={tab}
+    <>
+      <EntityListPage
+        className="mx-auto max-w-5xl"
+        title="Links"
+        status={
+          !links
+            ? error
+              ? "error"
+              : "loading"
+            : visible.length
+              ? "ready"
+              : needle && scoped.length
+                ? "no-results"
+                : "empty"
+        }
+        error={error}
+        actions={
+          <Button
+            ref={newButton}
             type="button"
-            role="tab"
-            id={`${tab}-tab`}
-            aria-selected={scope === tab}
-            aria-controls={`${tab}-links`}
-            tabIndex={scope === tab ? 0 : -1}
-            ref={(element) => {
-              tabRefs.current[tab] = element;
-            }}
-            onClick={() => setScope(tab)}
-            onKeyDown={(event) => {
-              if (
-                !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
-              )
-                return;
-              event.preventDefault();
-              const next =
-                event.key === "Home"
-                  ? "personal"
-                  : event.key === "End"
-                    ? "team"
-                    : tab === "personal"
-                      ? "team"
-                      : "personal";
-              setScope(next);
-              tabRefs.current[next]?.focus();
+            disabled={!links || (scope === "team" && !orgs.length)}
+            onClick={(event) => openEditor({ slug: "" }, event.currentTarget)}
+          >
+            New link
+          </Button>
+        }
+        tabs={
+          <Tabs
+            value={scope}
+            onValueChange={(value) => setScope(value as Scope)}
+          >
+            <TabsList aria-label="Link scope">
+              <TabsTrigger
+                ref={scope === "personal" ? activeTab : undefined}
+                value="personal"
+                aria-controls="link-results"
+              >
+                Personal
+              </TabsTrigger>
+              <TabsTrigger
+                ref={scope === "team" ? activeTab : undefined}
+                value="team"
+                aria-controls="link-results"
+              >
+                Team
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        }
+        filters={
+          <FilterBar
+            ref={searchBar}
+            search={{
+              "aria-label": "Search links",
+              placeholder: "Search links",
+              value: query,
+              onChange: (event) => setQuery(event.target.value),
             }}
           >
-            {tab === "personal" ? "Personal" : "Team"}
-          </button>
-        ))}
-      </div>
-      {(["personal", "team"] as const).map((tab) => (
-        <div
-          key={tab}
-          id={`${tab}-links`}
-          role="tabpanel"
-          aria-labelledby={`${tab}-tab`}
-          hidden={tab !== scope}
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="link-sort"
+                className="shrink-0 text-ui text-text-muted"
+              >
+                Sort by
+              </label>
+              <Select
+                id="link-sort"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as Sort)}
+              >
+                <option value="slug">Shortcut</option>
+                <option value="hits">Most hits</option>
+                <option value="recent">Last used</option>
+              </Select>
+            </div>
+          </FilterBar>
+        }
+        emptyState={
+          <EmptyState
+            title={
+              scope === "team" && !orgs.length
+                ? "Create or join an organization to share links."
+                : "No links yet."
+            }
+          />
+        }
+        noResultsState={
+          <EmptyState
+            title="No matching links."
+            actions={
+              <Button variant="outline" type="button" onClick={clearSearch}>
+                Clear search
+              </Button>
+            }
+          />
+        }
+        id="link-results"
+      >
+        {error && (
+          <p role="alert" className="text-status-danger">
+            {error}
+          </p>
+        )}
+        <Table
+          className="table-fixed"
+          aria-label={scope === "team" ? "Team links" : "Personal links"}
         >
-          {tab === scope && (
-            <>
-              <div className="link-tools">
-                <label>
-                  Search links
-                  <input
-                    ref={searchInput}
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Sort by
-                  <select
-                    value={sort}
-                    onChange={(event) => setSort(event.target.value as Sort)}
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Shortcut</TableHead>
+              <TableHead scope="col" numeric className="w-14 sm:w-20">
+                Hits
+              </TableHead>
+              <TableHead scope="col" className="w-24 sm:w-36">
+                Last used
+              </TableHead>
+              <TableHead scope="col" className="w-16 text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visible.map((link) => (
+              <TableRow key={link.id}>
+                <TableCell className="whitespace-normal">
+                  <a
+                    className="block truncate font-medium text-text-link underline-offset-4 hover:underline focus-visible:underline"
+                    title={`w/${link.slug}`}
+                    href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
                   >
-                    <option value="slug">Shortcut</option>
-                    <option value="hits">Most hits</option>
-                    <option value="recent">Last used</option>
-                  </select>
-                </label>
-              </div>
-              {error && <p role="alert">{error}</p>}
-              {!links ? (
-                !error && <p role="status">Loading links…</p>
-              ) : visible.length ? (
-                <table className="link-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Shortcut</th>
-                      <th scope="col" className="hits">
-                        Hits
-                      </th>
-                      <th scope="col">Last used</th>
-                      <th scope="col">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((link) => (
-                      <tr key={link.id}>
-                        <td className="link-details">
-                          <a
-                            href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
-                          >
-                            w/{link.slug}
-                          </a>
-                          {link.org && (
-                            <small className="team-name">{link.org.name}</small>
-                          )}
-                          <small className="destination" title={link.url}>
-                            {link.url}
-                          </small>
-                          {link.description && (
-                            <small
-                              className="destination"
-                              title={link.description}
-                            >
-                              {link.description}
-                            </small>
-                          )}
-                        </td>
-                        <td className="hits">
-                          {numberFormat.format(link.hits)}
-                        </td>
-                        <td>
-                          {link.lastUsedAt ? (
-                            <time
-                              dateTime={link.lastUsedAt}
-                              title={exactDate.format(
-                                new Date(link.lastUsedAt),
-                              )}
-                            >
-                              {dateFormat.format(new Date(link.lastUsedAt))}
-                            </time>
-                          ) : (
-                            <span className="muted">Never</span>
-                          )}
-                        </td>
-                        <td>
-                          <button
-                            className="secondary"
-                            type="button"
-                            aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                            onClick={() => setEditor({ link })}
-                          >
-                            Edit
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : needle && scoped.length ? (
-                <p role="status">
-                  No matching links.{" "}
-                  <button
+                    w/{link.slug}
+                  </a>
+                  {link.org && (
+                    <span
+                      className="block truncate text-ui text-text-muted"
+                      title={link.org.name}
+                    >
+                      {link.org.name}
+                    </span>
+                  )}
+                  <span
+                    className="block truncate text-ui text-text-muted"
+                    title={link.url}
+                  >
+                    {link.url}
+                  </span>
+                  {link.description && (
+                    <span
+                      className="block truncate text-ui text-text-muted"
+                      title={link.description}
+                    >
+                      {link.description}
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell numeric>{numberFormat.format(link.hits)}</TableCell>
+                <TableCell className="whitespace-normal text-ui text-text-muted">
+                  {link.lastUsedAt ? (
+                    <time
+                      dateTime={link.lastUsedAt}
+                      title={exactDate.format(new Date(link.lastUsedAt))}
+                    >
+                      {dateFormat.format(new Date(link.lastUsedAt))}
+                    </time>
+                  ) : (
+                    "Never"
+                  )}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     type="button"
-                    className="secondary"
-                    onClick={() => {
-                      setQuery("");
-                      searchInput.current?.focus();
-                    }}
+                    aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
+                    onClick={(event) =>
+                      openEditor({ link }, event.currentTarget)
+                    }
                   >
-                    Clear search
-                  </button>
-                </p>
-              ) : (
-                <p>
-                  {scope === "team" && !orgs.length
-                    ? "Create or join an organization to share links."
-                    : "No links yet."}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      ))}
+                    Edit
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </EntityListPage>
       {editor && (
         <LinkDialog
           editor={editor}
           scope={scope}
           orgs={orgs}
           onClose={() => setEditor(null)}
-          focusFallback={() => {
-            if (newButton.current && !newButton.current.disabled)
+          restoreFocus={() => {
+            if (openingControl.current?.isConnected)
+              openingControl.current.focus();
+            else if (newButton.current && !newButton.current.disabled)
               newButton.current.focus();
-            else tabRefs.current[scope]?.focus();
+            else activeTab.current?.focus();
+            openingControl.current = null;
           }}
           onChange={(changed, deletedId) => {
             setLinks((current) => {
@@ -295,7 +338,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -305,25 +348,20 @@ function LinkDialog({
   orgs,
   onClose,
   onChange,
-  focusFallback,
+  restoreFocus,
 }: {
   editor: Editor;
   scope: Scope;
   orgs: Org[];
   onClose: () => void;
   onChange: (link: Link | null, deletedId?: string) => void;
-  focusFallback: () => void;
+  restoreFocus: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const editing = "link" in editor ? editor.link : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
   useEffect(() => {
     if (deleting) deleteButton.current?.focus();
   }, [deleting]);
@@ -333,7 +371,7 @@ function LinkDialog({
     setError("");
     try {
       await task();
-      dialog.current?.close();
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Request failed");
     } finally {
@@ -367,29 +405,32 @@ function LinkDialog({
     });
   }
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="link-dialog-title"
-      onCancel={(event) => {
-        if (busy) event.preventDefault();
-      }}
-      onClose={() => {
-        onClose();
-        requestAnimationFrame(() => {
-          if (document.activeElement === document.body) focusFallback();
-        });
+    <Dialog
+      open
+      title={deleting ? "Delete link?" : editing ? "Edit link" : "New link"}
+      dismissible={false}
+      onClose={onClose}
+      contentProps={{
+        "aria-describedby": deleting ? "delete-link-description" : undefined,
+        onEscapeKeyDown: (event) => {
+          if (busy) event.preventDefault();
+        },
+        onPointerDownOutside: (event) => event.preventDefault(),
+        onCloseAutoFocus: (event) => {
+          event.preventDefault();
+          restoreFocus();
+        },
       }}
     >
-      <h2 id="link-dialog-title">
-        {deleting ? "Delete link?" : editing ? "Edit link" : "New link"}
-      </h2>
       {editing && deleting ? (
         <>
-          <p>w/{editing.slug} will stop redirecting from this namespace.</p>
-          <div className="dialog-actions">
-            <button
+          <p id="delete-link-description">
+            w/{editing.slug} will stop redirecting from this namespace.
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
               ref={deleteButton}
-              className="secondary"
+              variant="ghost"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -398,9 +439,10 @@ function LinkDialog({
               }}
             >
               Back
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
               disabled={busy}
               onClick={() =>
                 void run(async () => {
@@ -410,53 +452,50 @@ function LinkDialog({
               }
             >
               Delete link
-            </button>
+            </Button>
           </div>
         </>
       ) : (
-        <form onSubmit={save}>
-          <label>
-            Shortcut
-            <input
+        <form onSubmit={save} className="grid gap-3">
+          <Field label="Shortcut">
+            <Input
               name="slug"
               required
               defaultValue={"link" in editor ? editor.link.slug : editor.slug}
               spellCheck={false}
             />
-          </label>
-          <label>
-            Destination
-            <input
+          </Field>
+          <Field label="Destination">
+            <Input
               name="url"
               type="url"
               required
               defaultValue={"link" in editor ? editor.link.url : editor.url}
             />
-          </label>
-          <label>
-            Description
-            <input
+          </Field>
+          <Field label="Description">
+            <Input
               name="description"
               maxLength={MAX_DESCRIPTION_LENGTH}
               defaultValue={editing?.description ?? ""}
             />
-          </label>
+          </Field>
           {!editing && scope === "team" && (
-            <label>
-              Organization
-              <select name="orgId" required>
+            <Field label="Organization">
+              <Select name="orgId" required>
                 {orgs.map((org) => (
                   <option key={org.id} value={org.id}>
                     {org.name}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           )}
-          <div className="dialog-actions">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {editing && (
-              <button
-                className="secondary delete-action"
+              <Button
+                className="mr-auto"
+                variant="ghost"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -465,23 +504,27 @@ function LinkDialog({
                 }}
               >
                 Delete
-              </button>
+              </Button>
             )}
-            <button
-              className="secondary"
+            <Button
+              variant="ghost"
               type="button"
               disabled={busy}
-              onClick={() => dialog.current?.close()}
+              onClick={onClose}
             >
               Cancel
-            </button>
-            <button type="submit" disabled={busy}>
+            </Button>
+            <Button type="submit" disabled={busy}>
               {editing ? "Save link" : "Create link"}
-            </button>
+            </Button>
           </div>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
-    </dialog>
+      {error && (
+        <p role="alert" className="text-status-danger">
+          {error}
+        </p>
+      )}
+    </Dialog>
   );
 }
