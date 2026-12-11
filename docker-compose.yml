@@ -26,6 +26,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run the README secret setup}
       SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?run the README secret setup}
       LOCAL_EMAIL_LOG: "true"
+      ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
       APP_URL: http://localhost:5173
       API_URL: http://localhost:5173
       HOST: 127.0.0.1

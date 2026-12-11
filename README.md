@@ -93,10 +93,13 @@ For production, run the API and web separately behind a TLS reverse proxy. The q
 | `SETTINGS_ENCRYPTION_KEY` | 32 random bytes, base64-encoded. Back it up separately. |
 | `APP_URL`, `API_URL` | Browser-visible HTTPS origins. Use one origin or sibling subdomains on the same site for session cookies. |
 | `VITE_API_URL` | Same origin as `API_URL`, set **before** building the web app. |
+| `ALLOW_SIGNUPS` | Boolean, defaults to `true`. Set `false` to prevent new accounts via email links. Existing users can still sign in by email, and the configured OIDC provider can still admit and provision users. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender. Keep `LOCAL_EMAIL_LOG` off. |
 | `HOST`, `PORT` | Set per process. API and web bind to loopback by default, on 3001 and 8080 respectively. |
 
-With Bun 1.4.4 installed, run `bun install --frozen-lockfile` and `bun run build`. Launch `bun apps/api/src/index.ts` and `bun apps/web/serve.ts` with the appropriate environment for each process. Restrict enrollment and rate-limit at the proxy before exposing the service: anyone with access to the sign-in form can request an account. Restrict `/mcp` at the proxy where practical.
+With Bun 1.4.4 installed, run `bun install --frozen-lockfile` and `bun run build`. Launch `bun apps/api/src/index.ts` and `bun apps/web/serve.ts` with the appropriate environment for each process. Set `ALLOW_SIGNUPS=false` before exposing an instance that should not enroll new users by email. Restrict enrollment at your OIDC provider if configured, rate-limit at the proxy, and restrict `/mcp` at the proxy where practical.
+
+When email sign-ups are closed, Warp shows the same notice and returns the same successful link-request response for both existing and unknown addresses. Only existing users are sent a link. This avoids an explicit account-existence response, but email delivery (and its timing) can still differ. Links issued before closure cannot create accounts after closure.
 
 ## Checks
 

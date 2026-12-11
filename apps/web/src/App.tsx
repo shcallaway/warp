@@ -63,17 +63,24 @@ function useAction() {
 
 function SignIn() {
   const action = useAction();
-  const [oidc, setOidc] = useState<{ id: string; label: string } | null>(null);
+  const [config, setConfig] = useState<{
+    oidc: { id: string; label: string } | null;
+    allowSignups: boolean;
+  }>();
+  const oidc = config?.oidc;
+  const signupsClosed = config?.allowSignups === false;
   useEffect(() => {
-    void api<{ oidc: typeof oidc }>("/api/config")
-      .then(({ oidc }) => setOidc(oidc))
+    void api<NonNullable<typeof config>>("/api/config")
+      .then(setConfig)
       .catch(() => {});
   }, []);
   return (
     <AuthScreen title="Sign in" className="flex-1" cardClassName="space-y-4">
       {params.has("error") && (
         <p role="alert" className="text-status-danger">
-          SSO sign-in failed. Try again.
+          {params.get("error") === "new_user_signup_disabled"
+            ? "New sign-ups are closed on this server."
+            : "SSO sign-in failed. Try again."}
         </p>
       )}
       {oidc && (
@@ -107,7 +114,11 @@ function SignIn() {
             });
             if (error)
               throw new Error(error.message ?? "Could not send a sign-in link");
-            action.setStatus("Check your email for a sign-in link.");
+            action.setStatus(
+              signupsClosed
+                ? "New sign-ups are closed on this server. If you already have an account, check your email for a sign-in link."
+                : "Check your email for a sign-in link.",
+            );
           });
         }}
       >

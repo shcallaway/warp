@@ -32,6 +32,7 @@ const env = z.object({
     ),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).optional(),
+  ALLOW_SIGNUPS: z.stringbool().default(true),
   LOCAL_EMAIL_LOG: z.stringbool().default(false),
 });
 
