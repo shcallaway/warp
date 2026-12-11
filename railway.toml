@@ -1,6 +1,5 @@
 [build]
 builder = "dockerfile"
-watchPatterns = ["bundle-branch-only/**"]
 
 [deploy]
 startCommand = "sh -ec 'bun apps/api/src/db/migrate.ts && exec bun apps/api/src/index.ts'"
