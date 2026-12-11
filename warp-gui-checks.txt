@@ -1,0 +1,4 @@
+$ bun run typecheck
+$ bun run --filter '*' typecheck
+@warp/shared typecheck: Exited with code 0
+@warp/mcp typecheck: Exited with code 0
