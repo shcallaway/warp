@@ -119,7 +119,15 @@ function createAuth(host: AuthHost) {
       }),
       magicLink({
         expiresIn: 60 * 15,
-        sendMagicLink: async ({ email, url }) => {
+        disableSignUp: !config.ALLOW_SIGNUPS,
+        sendMagicLink: async ({ email, url }, ctx) => {
+          // Keep the request response the same for known and unknown addresses.
+          // disableSignUp also protects verification of links issued before closure.
+          if (!config.ALLOW_SIGNUPS) {
+            const existing =
+              await ctx?.context.internalAdapter.findUserByEmail(email);
+            if (!existing) return;
+          }
           await sendEmail(email, "Sign in to warp", url);
         },
       }),

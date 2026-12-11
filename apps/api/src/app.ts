@@ -196,6 +196,7 @@ export function buildApp() {
 
   app.get("/api/config", (c) =>
     c.json({
+      allowSignups: config.ALLOW_SIGNUPS,
       oidc: oidcEnabled
         ? { id: config.OIDC_PROVIDER_ID, label: config.OIDC_LABEL }
         : null,
