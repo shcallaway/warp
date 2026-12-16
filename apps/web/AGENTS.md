@@ -2,7 +2,7 @@
 
 Warp uses the public release tarball. For this repo, ignore the registry-based upgrade instructions in the managed block below: install the new exact public GitHub Release tarball URL in `apps/web` and commit the manifest and lockfile. Do not add registry configuration or credentials.
 
-<!-- gui:agents:start gui-check 2.1.0; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 2.2.0; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sherwoodcallaway.com), prefer the documented components and tokens over local equivalents.
@@ -22,6 +22,7 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
 - Components: `import { ... } from "@shcallaway/gui"` only. Never import from `@shcallaway/gui/dist/*` or `/src/*`, and never copy a gui file.
 - Styles: `@import "tailwindcss"; @import "@shcallaway/gui/theme.css";` once in the app CSS. Icons: `@shcallaway/gui/icons`. Token values as data (React Native, charts): `@shcallaway/gui/tokens`.
 - Do not use names marked `@deprecated` (editor strikethrough); each one names its replacement and is deleted in the next major. Coming from 1.x? `bunx gui-codemod` rewrites the removed names (`PageHeading`, `SectionTitle`, `Modal`, `StatusToast`, `CenteredPage`, `AuthPage`, `AppContainer`, `AppShell`) to `PageHeader`, `SectionHeader`, `Dialog`, `Toast variant="pill"`, `Page archetype=...`, `AppFrame`.
+- Let spacing and hover tint separate `DataList` rows; opt in to `divided` only for dense, table-like lists. Keep one outer outline per group. `CodeBlock`, `Stat`, and badges use fill rather than an additional visible outline.
 - Before writing a component, search the exports (`Layouts`, `Compositions`, `Components`, `Primitives` in Storybook). If gui has it, use it; if you build a second one (a `StatusBadge`, `Stat`, `Avatar`, `PageHeader`), you made a duplicate.
 
 **Colour, size, motion: tokens only**
