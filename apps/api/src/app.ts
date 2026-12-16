@@ -177,9 +177,9 @@ export function buildApp() {
 
   app.use(traceRequests);
   app.use(logger());
-  // Block mode (BLOCKED_HOSTS + BLOCKED_PATHS): /mcp is served only on the
-  // personal tailnet, so the public API host answers it with a bare 404. A
-  // no-op while both are unset. Registered before every route.
+  // Block mode (BLOCKED_HOSTS + BLOCKED_PATHS) can keep /mcp on a private
+  // network by returning a bare 404 on the public API host. A no-op while
+  // both are unset. Registered before every route.
   app.use("*", blockSurface());
   app.use(
     "*",
