@@ -2,7 +2,7 @@
 
 Warp uses the public release tarball. For this repo, ignore the registry-based upgrade instructions in the managed block below: install the new exact public GitHub Release tarball URL in `apps/web` and commit the manifest and lockfile. Do not add registry configuration or credentials.
 
-<!-- gui:agents:start gui-check 2.0.1; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 2.1.0; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sherwoodcallaway.com), prefer the documented components and tokens over local equivalents.
@@ -16,7 +16,7 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
    - docs, setup guides, long text: `DocsPage` + `Prose` (`Golden/MCP setup`)
    - sign-in: `AuthScreen`
 2. Every route renders exactly one of those inside `AppFrame` (or the page's own frame). Give `AppFrame` one `nav` model; do not write `Shell` or nav-item wrappers.
-3. Server-rendered pages (MCP setup, status, consent, docs, portal) use `@shcallaway/gui/html` (`renderSetupPage`, `renderPortalPage`, `renderDocsPage`, `renderConsentPage`, `renderStatusPage`). Do not hand-write HTML or CSS for them and do not copy gui files into this repo.
+3. Server-rendered pages (MCP setup, status, consent, docs, portal) use `@shcallaway/gui/html` (`renderSetupPage`, `renderPortalPage`, `renderDocsPage`, `renderConsentPage`, `renderStatusPage`). The renderer embeds Inter by default; use `font: false` only when supplying the font separately or explicitly opting out. Do not hand-write HTML or CSS for them and do not copy gui files into this repo.
 
 **Imports**
 - Components: `import { ... } from "@shcallaway/gui"` only. Never import from `@shcallaway/gui/dist/*` or `/src/*`, and never copy a gui file.
