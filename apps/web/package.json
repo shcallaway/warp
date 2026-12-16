@@ -10,7 +10,7 @@
     "start": "bun serve.ts"
   },
   "dependencies": {
-    "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v2.3.0/shcallaway-gui-2.3.0.tgz",
+    "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v2.4.0/shcallaway-gui-2.4.0.tgz",
     "@warp/shared": "workspace:*",
     "better-auth": "^1.7.18",
     "react": "^19.2.0",
