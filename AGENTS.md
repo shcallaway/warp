@@ -1,6 +1,6 @@
 # Agent instructions
 
-<!-- gui:agents:start gui-check 2.2.0; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 2.3.0; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sherwoodcallaway.com), prefer the documented components and tokens over local equivalents.
@@ -38,4 +38,10 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
 **Bumping gui**
 - `bun add @shcallaway/gui@latest` (set `GH_PACKAGES_TOKEN` for the registry), then run lint, typecheck, build, `bunx gui-check`, and re-screenshot every route in both themes. Do not stay behind: `bunx gui-check` reports the pin against the latest published version (E6).
 - Refresh these rules after a bump: `bunx gui-check agents --install` (rewrites only the block between the `gui:agents` markers in `AGENTS.md`).
+
+### Stable page frames
+
+- Import `@shcallaway/gui/theme.css` once in each React frontend’s global stylesheet. `/html` renderers inline it. Never set `scrollbar-gutter` or document (`html`/`body`) overflow; scroll specific subregions instead.
+- A top-level nav destination has no breadcrumbs; child/detail routes can have a linked trail. `AppFrame nav` matches exact in-app pathnames, not active parent tabs. Pass `currentPath` for SSR or an in-memory/hash router; regular browser routing uses the document pathname.
+- Keep one `AppPage` (or a template built on it) and a stable title while data loads. Pass `status` on every render, including `ready`; GUI swaps only the body and reserves its minimum height. Reserve larger data-specific placeholders where their size is known.
 <!-- gui:agents:end -->
