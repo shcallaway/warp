@@ -35,7 +35,13 @@ const exactDate = new Intl.DateTimeFormat(undefined, {
 });
 const numberFormat = new Intl.NumberFormat();
 
-export function LinkList({ orgs }: { orgs: Org[] }) {
+export function LinkList({
+  orgs,
+  children,
+}: {
+  orgs: Org[];
+  children: React.ReactNode;
+}) {
   const [links, setLinks] = useState<Link[] | null>(null);
   const [error, setError] = useState("");
   const [scope, setScope] = useState<Scope>("personal");
@@ -130,7 +136,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
   return (
     <>
       <EntityListPage
-        className="mx-auto max-w-5xl"
+        layout="default"
         title="Links"
         actions={
           <Button
@@ -314,6 +320,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
             </Table>
           )}
         </div>
+        {children}
       </EntityListPage>
       {editor && (
         <LinkEditor
