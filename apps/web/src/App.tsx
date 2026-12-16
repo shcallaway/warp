@@ -205,9 +205,8 @@ function Dashboard() {
   }
 
   return (
-    <>
-      <LinkList orgs={orgs} />
-      <div className="mx-auto grid w-full max-w-5xl gap-10 px-4 pb-12 sm:px-6">
+    <LinkList orgs={orgs}>
+      <div className="mt-6 grid gap-10">
         {loadError && (
           <p role="status" className="text-status-danger">
             {loadError}
@@ -338,14 +337,14 @@ function Dashboard() {
         </SettingsSection>
         <AutoLinkSettings />
       </div>
-    </>
+    </LinkList>
   );
 }
 
 function ExtensionGuide() {
   return (
     <AppFrame brand="warp">
-      <AppPage title="Warp Chrome extension" className="mx-auto max-w-3xl">
+      <AppPage title="Warp Chrome extension" layout="reading">
         <div className="grid gap-6 [&_h2]:mb-2 [&_h2]:font-semibold">
           <section>
             <h2>Connect your browser</h2>
