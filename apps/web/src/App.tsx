@@ -343,8 +343,8 @@ function Dashboard() {
 
 function ExtensionGuide() {
   return (
-    <AppFrame brand="warp">
-      <AppPage title="Warp Chrome extension" layout="reading">
+    <AppFrame frame="data" brand="warp">
+      <AppPage title="Warp Chrome extension">
         <div className="grid gap-6 [&_h2]:mb-2 [&_h2]:font-semibold">
           <section>
             <h2>Connect your browser</h2>
@@ -394,6 +394,7 @@ export function App() {
   if (location.pathname === "/extension") return <ExtensionGuide />;
   return (
     <AppFrame
+      frame="data"
       brand="warp"
       account={
         session ? (

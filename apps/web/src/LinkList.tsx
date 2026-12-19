@@ -136,7 +136,6 @@ export function LinkList({
   return (
     <>
       <EntityListPage
-        layout="default"
         title="Links"
         actions={
           <Button
