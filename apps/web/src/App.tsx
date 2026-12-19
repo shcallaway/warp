@@ -393,7 +393,8 @@ export function App() {
   const action = useAction();
   if (location.pathname === "/extension") return <ExtensionGuide />;
   return (
-    <AppFrame frame="data"
+    <AppFrame
+      frame="data"
       brand="warp"
       account={
         session ? (
