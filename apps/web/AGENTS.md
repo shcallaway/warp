@@ -2,7 +2,7 @@
 
 Warp uses the public release tarball. For this repo, ignore the registry-based upgrade instructions in the managed block below: install the new exact public GitHub Release tarball URL in `apps/web` and commit the manifest and lockfile. Do not add registry configuration or credentials.
 
-<!-- gui:agents:start gui-check 4.0.0-next.2; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 4.0.0-next.4; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 The full usage guide, with Do / Don't per component, is `@shcallaway/gui/guidelines.md` (Storybook: Introduction → Guidelines). Read it before building UI; this block is only the short pointer for agents.

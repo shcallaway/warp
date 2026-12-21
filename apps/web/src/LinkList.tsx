@@ -1,4 +1,5 @@
 import {
+  ActionMessage,
   Button,
   Dialog,
   EmptyState,
@@ -191,7 +192,7 @@ export function LinkList({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="link-sort"
-                className="shrink-0 text-ui text-text-muted"
+                className="shrink-0 text-ui text-muted-foreground"
               >
                 Sort by
               </label>
@@ -206,11 +207,7 @@ export function LinkList({
               </Select>
             </div>
           </FilterBar>
-          {error && (
-            <p role="alert" className="text-status-danger">
-              {error}
-            </p>
-          )}
+          {error && <ActionMessage tone="error">{error}</ActionMessage>}
           {!links ? (
             !error && <LoadingState />
           ) : !visible.length ? (
@@ -256,7 +253,7 @@ export function LinkList({
                   <TableRow key={link.id}>
                     <TableCell className="whitespace-normal">
                       <a
-                        className="block truncate font-medium text-text-default underline underline-offset-4 hover:text-text-muted"
+                        className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
                         title={`w/${link.slug}`}
                         href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
                       >
@@ -264,21 +261,21 @@ export function LinkList({
                       </a>
                       {link.org && (
                         <span
-                          className="block truncate text-ui text-text-muted"
+                          className="block truncate text-ui text-muted-foreground"
                           title={link.org.name}
                         >
                           {link.org.name}
                         </span>
                       )}
                       <span
-                        className="block truncate text-ui text-text-muted"
+                        className="block truncate text-ui text-muted-foreground"
                         title={link.url}
                       >
                         {link.url}
                       </span>
                       {link.description && (
                         <span
-                          className="block truncate text-ui text-text-muted"
+                          className="block truncate text-ui text-muted-foreground"
                           title={link.description}
                         >
                           {link.description}
@@ -288,7 +285,7 @@ export function LinkList({
                     <TableCell numeric>
                       {numberFormat.format(link.hits)}
                     </TableCell>
-                    <TableCell className="whitespace-normal text-ui text-text-muted">
+                    <TableCell className="whitespace-normal text-ui text-muted-foreground">
                       {link.lastUsedAt ? (
                         <time
                           dateTime={link.lastUsedAt}
@@ -528,11 +525,7 @@ function LinkEditor({
           </div>
         </form>
       )}
-      {error && (
-        <p role="alert" className="text-status-danger">
-          {error}
-        </p>
-      )}
+      {error && <ActionMessage tone="error">{error}</ActionMessage>}
     </Dialog>
   );
 }

@@ -1,14 +1,25 @@
 import {
+  ActionMessage,
   AppFrame,
   AppPage,
+  AuthDivider,
   AuthScreen,
   Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ConfirmDialog,
   CopyField,
   Field,
   Input,
+  ListRow,
+  ListRowActions,
+  ListRowContent,
+  ListRowTitle,
+  Prose,
   LoadingState,
   Select,
-  SettingsSection,
 } from "@shcallaway/gui";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { AutoLinkSettings } from "./AutoLinkSettings";
@@ -77,33 +88,38 @@ function SignIn() {
   return (
     <AuthScreen title="Sign in" className="flex-1" cardClassName="space-y-4">
       {params.has("error") && (
-        <p role="alert" className="text-status-danger">
+        <ActionMessage tone="error">
           {params.get("error") === "new_user_signup_disabled"
             ? "New sign-ups are closed on this server."
             : "SSO sign-in failed. Try again."}
-        </p>
+        </ActionMessage>
       )}
       {oidc && (
-        <Button
-          type="button"
-          className="w-full"
-          disabled={action.busy}
-          onClick={() =>
-            void action.run(async () => {
-              const { error } = await authClient.signIn.social({
-                provider: oidc.id as "google",
-                callbackURL: callbackUrl(),
-                errorCallbackURL: `${location.origin}/login`,
-              });
-              if (error) throw new Error(error.message ?? "SSO sign-in failed");
-            })
-          }
-        >
-          {oidc.label}
-        </Button>
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                const { error } = await authClient.signIn.social({
+                  provider: oidc.id as "google",
+                  callbackURL: callbackUrl(),
+                  errorCallbackURL: `${location.origin}/login`,
+                });
+                if (error)
+                  throw new Error(error.message ?? "SSO sign-in failed");
+              })
+            }
+          >
+            {oidc.label}
+          </Button>
+          <AuthDivider />
+        </>
       )}
       <form
-        className="grid gap-3"
+        className="grid gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           const email = field(new FormData(event.currentTarget), "email");
@@ -125,17 +141,13 @@ function SignIn() {
         <Field label="Email">
           <Input type="email" name="email" required />
         </Field>
-        <Button
-          variant={oidc ? "outline" : "default"}
-          disabled={action.busy}
-          type="submit"
-        >
+        <Button disabled={action.busy} type="submit" className="w-full">
           Send sign-in link
         </Button>
       </form>
-      <p role="status" className="empty:hidden">
+      <ActionMessage tone="notice" className="empty:hidden">
         {action.status}
-      </p>
+      </ActionMessage>
     </AuthScreen>
   );
 }
@@ -204,139 +216,174 @@ function Dashboard() {
     });
   }
 
+  const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+
   return (
     <LinkList orgs={orgs}>
-      <div className="mt-6 grid gap-10">
-        {loadError && (
-          <p role="status" className="text-status-danger">
-            {loadError}
-          </p>
-        )}
-        <SettingsSection title="API tokens">
-          <form
-            className="grid max-w-md justify-items-start gap-3 [&>div]:w-full"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const element = event.currentTarget;
-              void tokenAction.run(async () => {
-                const result = await api<{ token: string }>("/api/tokens", {
-                  method: "POST",
-                  body: JSON.stringify({ name: field(form, "name") }),
-                });
-                setToken(result.token);
-                element.reset();
-                await refreshTokens();
-              });
-            }}
-          >
-            <Field label="Token name">
-              <Input name="name" required />
-            </Field>
-            <Button disabled={tokenAction.busy} type="submit">
-              Create token
-            </Button>
-          </form>
-          {token && (
-            <Field label="Copy this token now. It is shown only once.">
-              <CopyField value={token} label="API token" />
-            </Field>
-          )}
-          <p role="status" className="empty:hidden">
-            {tokenAction.status}
-          </p>
-          <ul className="max-w-md space-y-1">
-            {tokens.map(({ id, name }) => (
-              <li key={id} className="flex items-center justify-between gap-3">
-                <span>{name}</span>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  disabled={tokenAction.busy}
-                  onClick={() => {
-                    if (!confirm(`Revoke ${name}?`)) return;
-                    void tokenAction.run(async () => {
-                      await api(`/api/tokens/${id}`, { method: "DELETE" });
-                      setToken("");
-                      await refreshTokens();
-                    });
-                  }}
-                >
-                  Revoke
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </SettingsSection>
-        <SettingsSection title="Organizations">
-          {orgs.length > 0 && (
-            <ul className="max-w-md space-y-1">
-              {orgs.map((org) => (
-                <li key={org.id}>
-                  <span>{org.name}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form
-            onSubmit={createOrg}
-            className="grid max-w-md justify-items-start gap-3 [&>div]:w-full"
-          >
-            <Field label="Name">
-              <Input name="name" required />
-            </Field>
-            <Field label="Organization slug">
-              <Input name="slug" pattern="[a-z0-9\-]+" required />
-            </Field>
-            <Button disabled={orgAction.busy} type="submit">
-              Create organization
-            </Button>
-          </form>
-          {orgs.length > 0 && (
+      <div className="mt-10 grid items-start gap-6 lg:grid-cols-2">
+        {loadError && <ActionMessage tone="error">{loadError}</ActionMessage>}
+        <Card>
+          <CardHeader>
+            <CardTitle>API tokens</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-6">
             <form
-              className="mt-4 grid max-w-md justify-items-start gap-3 [&>div]:w-full"
+              className="grid gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
                 const element = event.currentTarget;
-                void orgAction.run(async () => {
-                  const { error } = await authClient.organization.inviteMember({
-                    organizationId: field(form, "orgId"),
-                    email: field(form, "email"),
-                    role: "member",
+                void tokenAction.run(async () => {
+                  const result = await api<{ token: string }>("/api/tokens", {
+                    method: "POST",
+                    body: JSON.stringify({ name: field(form, "name") }),
                   });
-                  if (error)
-                    throw new Error(
-                      error.message ?? "Could not send the invitation",
-                    );
+                  setToken(result.token);
                   element.reset();
-                  orgAction.setStatus("Invitation sent.");
+                  await refreshTokens();
                 });
               }}
             >
-              <Field label="Organization">
-                <Select name="orgId">
-                  {orgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
-                    </option>
-                  ))}
-                </Select>
+              <Field label="Token name">
+                <Input name="name" required />
               </Field>
-              <Field label="Invite by email">
-                <Input type="email" name="email" required />
-              </Field>
-              <Button disabled={orgAction.busy} type="submit">
-                Send invitation
-              </Button>
+              <div>
+                <Button disabled={tokenAction.busy} type="submit">
+                  Create token
+                </Button>
+              </div>
             </form>
-          )}
-          <p role="status" className="empty:hidden">
-            {orgAction.status}
-          </p>
-        </SettingsSection>
+            {token && (
+              <Field label="Copy this token now. It is shown only once.">
+                <CopyField value={token} label="API token" />
+              </Field>
+            )}
+            <ActionMessage tone="notice" className="empty:hidden">
+              {tokenAction.status}
+            </ActionMessage>
+            {tokens.length > 0 && (
+              <div className="grid">
+                {tokens.map(({ id, name }) => (
+                  <ListRow key={id} interactive={false}>
+                    <ListRowContent>
+                      <ListRowTitle>{name}</ListRowTitle>
+                    </ListRowContent>
+                    <ListRowActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        disabled={tokenAction.busy}
+                        onClick={() => setRevoking({ id, name })}
+                      >
+                        Revoke
+                      </Button>
+                    </ListRowActions>
+                  </ListRow>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Organizations</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-6">
+            {orgs.length > 0 && (
+              <div className="grid">
+                {orgs.map((org) => (
+                  <ListRow key={org.id} interactive={false}>
+                    <ListRowContent>
+                      <ListRowTitle>{org.name}</ListRowTitle>
+                    </ListRowContent>
+                  </ListRow>
+                ))}
+              </div>
+            )}
+            <form onSubmit={createOrg} className="grid gap-4">
+              <Field label="Name">
+                <Input name="name" required />
+              </Field>
+              <Field label="Organization slug">
+                <Input name="slug" pattern="[a-z0-9\-]+" required />
+              </Field>
+              <div>
+                <Button disabled={orgAction.busy} type="submit">
+                  Create organization
+                </Button>
+              </div>
+            </form>
+            {orgs.length > 0 && (
+              <form
+                className="grid gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  const element = event.currentTarget;
+                  void orgAction.run(async () => {
+                    const { error } =
+                      await authClient.organization.inviteMember({
+                        organizationId: field(form, "orgId"),
+                        email: field(form, "email"),
+                        role: "member",
+                      });
+                    if (error)
+                      throw new Error(
+                        error.message ?? "Could not send the invitation",
+                      );
+                    element.reset();
+                    orgAction.setStatus("Invitation sent.");
+                  });
+                }}
+              >
+                <Field label="Organization">
+                  <Select name="orgId">
+                    {orgs.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Invite by email">
+                  <Input type="email" name="email" required />
+                </Field>
+                <div>
+                  <Button disabled={orgAction.busy} type="submit">
+                    Send invitation
+                  </Button>
+                </div>
+              </form>
+            )}
+            <ActionMessage tone="notice" className="empty:hidden">
+              {orgAction.status}
+            </ActionMessage>
+          </CardContent>
+        </Card>
         <AutoLinkSettings />
       </div>
+      <ConfirmDialog
+        open={revoking !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+        title={`Revoke ${revoking?.name ?? "token"}?`}
+        confirmLabel="Revoke"
+        destructive
+        onConfirm={() => {
+          const target = revoking;
+          setRevoking(null);
+          if (!target) return;
+          void tokenAction.run(async () => {
+            await api(`/api/tokens/${target.id}`, { method: "DELETE" });
+            setToken("");
+            await refreshTokens();
+          });
+        }}
+      />
     </LinkList>
   );
 }
@@ -345,7 +392,7 @@ function ExtensionGuide() {
   return (
     <AppFrame frame="data" brand="warp">
       <AppPage title="Warp Chrome extension">
-        <div className="grid gap-6 [&_h2]:mb-2 [&_h2]:font-semibold">
+        <Prose>
           <section>
             <h2>Connect your browser</h2>
             <p>
@@ -382,7 +429,7 @@ function ExtensionGuide() {
           <p>
             <a href="/">Open Warp</a>
           </p>
-        </div>
+        </Prose>
       </AppPage>
     </AppFrame>
   );
@@ -423,9 +470,9 @@ export function App() {
       {isPending ? (
         <LoadingState />
       ) : error ? (
-        <p role="alert" className="text-status-danger">
+        <ActionMessage tone="error">
           {error.message ?? "Could not load session"}
-        </p>
+        </ActionMessage>
       ) : !session ? (
         <SignIn />
       ) : inviteId ? (
