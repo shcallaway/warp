@@ -12,6 +12,7 @@ import {
   ListRowActions,
   ListRowContent,
   ListRowTitle,
+  DataList,
   DocsPage,
   LoadingState,
   Page,
@@ -263,7 +264,7 @@ function Settings() {
             {tokenAction.status}
           </ActionMessage>
           {tokens.length > 0 && (
-            <div className="grid">
+            <DataList>
               {tokens.map(({ id, name }) => (
                 <ListRow key={id} interactive={false}>
                   <ListRowContent>
@@ -282,14 +283,14 @@ function Settings() {
                   </ListRowActions>
                 </ListRow>
               ))}
-            </div>
+            </DataList>
           )}
         </div>
       </SettingsSection>
       <SettingsSection title="Organizations">
         <div className="grid gap-6">
           {orgs.length > 0 && (
-            <div className="grid">
+            <DataList>
               {orgs.map((org) => (
                 <ListRow key={org.id} interactive={false}>
                   <ListRowContent>
@@ -297,7 +298,7 @@ function Settings() {
                   </ListRowContent>
                 </ListRow>
               ))}
-            </div>
+            </DataList>
           )}
           <form onSubmit={createOrg} className="grid gap-4">
             <Field label="Name">
