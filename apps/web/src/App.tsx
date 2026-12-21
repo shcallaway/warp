@@ -1,14 +1,9 @@
 import {
   ActionMessage,
-  AppFrame,
-  AppPage,
+  AppShell,
   AuthDivider,
   AuthScreen,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   ConfirmDialog,
   CopyField,
   Field,
@@ -17,10 +12,19 @@ import {
   ListRowActions,
   ListRowContent,
   ListRowTitle,
-  Prose,
+  DataList,
+  DocsPage,
   LoadingState,
+  Page,
+  Prose,
   Select,
+  SettingsPage,
+  SettingsSection,
+  SiteFooter,
+  SiteHeader,
+  SiteShell,
 } from "@shcallaway/gui";
+import { Link2, Settings as SettingsIcon } from "@shcallaway/gui/icons";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { AutoLinkSettings } from "./AutoLinkSettings";
 import { LinkList } from "./LinkList";
@@ -86,7 +90,7 @@ function SignIn() {
       .catch(() => {});
   }, []);
   return (
-    <AuthScreen title="Sign in" className="flex-1" cardClassName="space-y-4">
+    <AuthScreen title="Sign in" cardClassName="space-y-4">
       {params.has("error") && (
         <ActionMessage tone="error">
           {params.get("error") === "new_user_signup_disabled"
@@ -155,7 +159,7 @@ function SignIn() {
 function Invitation({ id }: { id: string }) {
   const action = useAction();
   return (
-    <AppPage title="Organization invitation">
+    <Page title="Organization invitation">
       <Button
         disabled={action.busy}
         type="button"
@@ -177,11 +181,11 @@ function Invitation({ id }: { id: string }) {
       <p role="status" className="empty:hidden">
         {action.status}
       </p>
-    </AppPage>
+    </Page>
   );
 }
 
-function Dashboard() {
+function Settings() {
   const organizations = useListOrganizations();
   const orgs = organizations.data ?? [];
   const [loadError, setLoadError] = useState("");
@@ -221,150 +225,141 @@ function Dashboard() {
   );
 
   return (
-    <LinkList orgs={orgs}>
-      <div className="mt-10 grid items-start gap-6 lg:grid-cols-2">
-        {loadError && <ActionMessage tone="error">{loadError}</ActionMessage>}
-        <Card>
-          <CardHeader>
-            <CardTitle>API tokens</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-6">
+    <SettingsPage title="Settings">
+      {loadError && <ActionMessage tone="error">{loadError}</ActionMessage>}
+      <SettingsSection title="API tokens">
+        <div className="grid gap-6">
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const element = event.currentTarget;
+              void tokenAction.run(async () => {
+                const result = await api<{ token: string }>("/api/tokens", {
+                  method: "POST",
+                  body: JSON.stringify({ name: field(form, "name") }),
+                });
+                setToken(result.token);
+                element.reset();
+                await refreshTokens();
+              });
+            }}
+          >
+            <Field label="Token name">
+              <Input name="name" required />
+            </Field>
+            <div>
+              <Button disabled={tokenAction.busy} type="submit">
+                Create token
+              </Button>
+            </div>
+          </form>
+          {token && (
+            <Field label="Copy this token now. It is shown only once.">
+              <CopyField value={token} label="API token" />
+            </Field>
+          )}
+          <ActionMessage tone="notice" className="empty:hidden">
+            {tokenAction.status}
+          </ActionMessage>
+          {tokens.length > 0 && (
+            <DataList>
+              {tokens.map(({ id, name }) => (
+                <ListRow key={id} interactive={false}>
+                  <ListRowContent>
+                    <ListRowTitle>{name}</ListRowTitle>
+                  </ListRowContent>
+                  <ListRowActions>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={tokenAction.busy}
+                      onClick={() => setRevoking({ id, name })}
+                    >
+                      Revoke
+                    </Button>
+                  </ListRowActions>
+                </ListRow>
+              ))}
+            </DataList>
+          )}
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Organizations">
+        <div className="grid gap-6">
+          {orgs.length > 0 && (
+            <DataList>
+              {orgs.map((org) => (
+                <ListRow key={org.id} interactive={false}>
+                  <ListRowContent>
+                    <ListRowTitle>{org.name}</ListRowTitle>
+                  </ListRowContent>
+                </ListRow>
+              ))}
+            </DataList>
+          )}
+          <form onSubmit={createOrg} className="grid gap-4">
+            <Field label="Name">
+              <Input name="name" required />
+            </Field>
+            <Field label="Organization slug">
+              <Input name="slug" pattern="[a-z0-9\-]+" required />
+            </Field>
+            <div>
+              <Button disabled={orgAction.busy} type="submit">
+                Create organization
+              </Button>
+            </div>
+          </form>
+          {orgs.length > 0 && (
             <form
               className="grid gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
                 const element = event.currentTarget;
-                void tokenAction.run(async () => {
-                  const result = await api<{ token: string }>("/api/tokens", {
-                    method: "POST",
-                    body: JSON.stringify({ name: field(form, "name") }),
+                void orgAction.run(async () => {
+                  const { error } = await authClient.organization.inviteMember({
+                    organizationId: field(form, "orgId"),
+                    email: field(form, "email"),
+                    role: "member",
                   });
-                  setToken(result.token);
+                  if (error)
+                    throw new Error(
+                      error.message ?? "Could not send the invitation",
+                    );
                   element.reset();
-                  await refreshTokens();
+                  orgAction.setStatus("Invitation sent.");
                 });
               }}
             >
-              <Field label="Token name">
-                <Input name="name" required />
+              <Field label="Organization">
+                <Select name="orgId">
+                  {orgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </Select>
               </Field>
-              <div>
-                <Button disabled={tokenAction.busy} type="submit">
-                  Create token
-                </Button>
-              </div>
-            </form>
-            {token && (
-              <Field label="Copy this token now. It is shown only once.">
-                <CopyField value={token} label="API token" />
-              </Field>
-            )}
-            <ActionMessage tone="notice" className="empty:hidden">
-              {tokenAction.status}
-            </ActionMessage>
-            {tokens.length > 0 && (
-              <div className="grid">
-                {tokens.map(({ id, name }) => (
-                  <ListRow key={id} interactive={false}>
-                    <ListRowContent>
-                      <ListRowTitle>{name}</ListRowTitle>
-                    </ListRowContent>
-                    <ListRowActions>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        disabled={tokenAction.busy}
-                        onClick={() => setRevoking({ id, name })}
-                      >
-                        Revoke
-                      </Button>
-                    </ListRowActions>
-                  </ListRow>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Organizations</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-6">
-            {orgs.length > 0 && (
-              <div className="grid">
-                {orgs.map((org) => (
-                  <ListRow key={org.id} interactive={false}>
-                    <ListRowContent>
-                      <ListRowTitle>{org.name}</ListRowTitle>
-                    </ListRowContent>
-                  </ListRow>
-                ))}
-              </div>
-            )}
-            <form onSubmit={createOrg} className="grid gap-4">
-              <Field label="Name">
-                <Input name="name" required />
-              </Field>
-              <Field label="Organization slug">
-                <Input name="slug" pattern="[a-z0-9\-]+" required />
+              <Field label="Invite by email">
+                <Input type="email" name="email" required />
               </Field>
               <div>
                 <Button disabled={orgAction.busy} type="submit">
-                  Create organization
+                  Send invitation
                 </Button>
               </div>
             </form>
-            {orgs.length > 0 && (
-              <form
-                className="grid gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  const element = event.currentTarget;
-                  void orgAction.run(async () => {
-                    const { error } =
-                      await authClient.organization.inviteMember({
-                        organizationId: field(form, "orgId"),
-                        email: field(form, "email"),
-                        role: "member",
-                      });
-                    if (error)
-                      throw new Error(
-                        error.message ?? "Could not send the invitation",
-                      );
-                    element.reset();
-                    orgAction.setStatus("Invitation sent.");
-                  });
-                }}
-              >
-                <Field label="Organization">
-                  <Select name="orgId">
-                    {orgs.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Invite by email">
-                  <Input type="email" name="email" required />
-                </Field>
-                <div>
-                  <Button disabled={orgAction.busy} type="submit">
-                    Send invitation
-                  </Button>
-                </div>
-              </form>
-            )}
-            <ActionMessage tone="notice" className="empty:hidden">
-              {orgAction.status}
-            </ActionMessage>
-          </CardContent>
-        </Card>
-        <AutoLinkSettings />
-      </div>
+          )}
+          <ActionMessage tone="notice" className="empty:hidden">
+            {orgAction.status}
+          </ActionMessage>
+        </div>
+      </SettingsSection>
+      <AutoLinkSettings />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => {
@@ -384,14 +379,25 @@ function Dashboard() {
           });
         }}
       />
-    </LinkList>
+    </SettingsPage>
   );
 }
 
 function ExtensionGuide() {
   return (
-    <AppFrame frame="data" brand="warp">
-      <AppPage title="Warp Chrome extension">
+    <SiteShell
+      header={
+        <SiteHeader
+          brand={
+            <a className="font-semibold" href="/">
+              warp
+            </a>
+          }
+        />
+      }
+      footer={<SiteFooter>Warp</SiteFooter>}
+    >
+      <DocsPage title="Warp Chrome extension">
         <Prose>
           <section>
             <h2>Connect your browser</h2>
@@ -430,56 +436,85 @@ function ExtensionGuide() {
             <a href="/">Open Warp</a>
           </p>
         </Prose>
-      </AppPage>
-    </AppFrame>
+      </DocsPage>
+    </SiteShell>
   );
+}
+
+function crumbs(path: string) {
+  if (inviteId) return [{ label: "Organization invitation" }];
+  return [{ label: path === "/settings" ? "Settings" : "Links" }];
+}
+
+function Signed({
+  session,
+}: {
+  session: { user: { name?: string | null; email?: string | null } };
+}) {
+  const action = useAction();
+  const path = location.pathname;
+  return (
+    <AppShell
+      brand={{ name: "warp", to: "/" }}
+      nav={[
+        {
+          items: [
+            {
+              href: "/",
+              label: "Links",
+              icon: <Link2 />,
+              active: path !== "/settings",
+            },
+            {
+              href: "/settings",
+              label: "Settings",
+              icon: <SettingsIcon />,
+              active: path === "/settings",
+            },
+          ],
+        },
+      ]}
+      user={{
+        name: session.user.name ?? undefined,
+        email: session.user.email ?? undefined,
+        onSignOut: () =>
+          void action.run(async () => {
+            const { error: signOutError } = await authClient.signOut();
+            if (signOutError)
+              throw new Error(signOutError.message ?? "Could not sign out");
+          }),
+      }}
+      breadcrumb={crumbs(path)}
+    >
+      {action.status && (
+        <ActionMessage tone="error">{action.status}</ActionMessage>
+      )}
+      {inviteId ? (
+        <Invitation id={inviteId} />
+      ) : path === "/settings" ? (
+        <Settings />
+      ) : (
+        <Links />
+      )}
+    </AppShell>
+  );
+}
+
+function Links() {
+  const orgs = useListOrganizations().data ?? [];
+  return <LinkList orgs={orgs} />;
 }
 
 export function App() {
   const { data: session, isPending, error } = useSession();
-  const action = useAction();
   if (location.pathname === "/extension") return <ExtensionGuide />;
-  return (
-    <AppFrame
-      frame="data"
-      brand="warp"
-      account={
-        session ? (
-          <Button
-            variant="ghost"
-            disabled={action.busy}
-            type="button"
-            onClick={() =>
-              void action.run(async () => {
-                const { error: signOutError } = await authClient.signOut();
-                if (signOutError)
-                  throw new Error(signOutError.message ?? "Could not sign out");
-              })
-            }
-          >
-            Sign out
-          </Button>
-        ) : undefined
-      }
-    >
-      {action.status && (
-        <p role="status" className="empty:hidden">
-          {action.status}
-        </p>
-      )}
-      {isPending ? (
-        <LoadingState />
-      ) : error ? (
-        <ActionMessage tone="error">
-          {error.message ?? "Could not load session"}
-        </ActionMessage>
-      ) : !session ? (
-        <SignIn />
-      ) : inviteId ? (
-        <Invitation id={inviteId} />
-      ) : (
-        <Dashboard />
-      )}
-    </AppFrame>
-  );
+  if (isPending) return <LoadingState />;
+  if (error)
+    return (
+      <ActionMessage tone="error">
+        {error.message ?? "Could not load session"}
+      </ActionMessage>
+    );
+  if (!session) return <SignIn />;
+  return <Signed session={session} />;
 }
