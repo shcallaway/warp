@@ -2,7 +2,7 @@
 
 Warp uses the public release tarball. For this repo, ignore the registry-based upgrade instructions in the managed block below: install the new exact public GitHub Release tarball URL in `apps/web` and commit the manifest and lockfile. Do not add registry configuration or credentials.
 
-<!-- gui:agents:start gui-check 4.0.0-next.1; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 4.0.0-next.2; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 The full usage guide, with Do / Don't per component, is `@shcallaway/gui/guidelines.md` (Storybook: Introduction → Guidelines). Read it before building UI; this block is only the short pointer for agents.
@@ -29,7 +29,7 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
 - Before writing a component, search the exports (`Layouts`, `Compositions`, `Components`, `Primitives` in Storybook). If gui has it, use it; if you build a second one (a `StatusBadge`, `Stat`, `Avatar`, `PageHeader`), you made a duplicate.
 
 **Colour, size, motion: tokens only**
-- Tokens live in `@shcallaway/gui/theme.css` in three layers: base (Radix 12-step scales, e.g. `--slate-9`), functional (shadcn names: `bg-background`, `bg-card`, `bg-primary`, `text-muted-foreground`, `border-border`, `ring-ring`) and component. Apps use the functional names. Type `text-2xs|xs|ui|sm|ui-lg|base`; motion `duration-fast|normal|slow`.
+- Tokens live in `@shcallaway/gui/theme.css` in the stock shadcn/ui theme (new-york, neutral, default radius and Tailwind font stacks, light and dark following the OS) as functional (shadcn names: `bg-background`, `bg-card`, `bg-primary`, `text-muted-foreground`, `border-border`, `ring-ring`) tokens, plus `success`, `warning`, `info`. Apps use the functional names. Type `text-2xs|xs|ui|sm|ui-lg|base`; motion `duration-fast|normal|slow`.
 - Forbidden: hex/rgb/oklch values, Tailwind palette classes (`bg-zinc-900`), `bg-white`/`text-black`, `text-[13px]`, `duration-[120ms]`, arbitrary radius or shadow, text under 11px, `dark:` utilities, redeclaring a gui token or `color-scheme` in app CSS. If a token is missing, add it to gui first, then bump.
 - Light and dark must both work with no class on the root (it follows the OS); `.light` or `.dark` on the root forces one.
 
