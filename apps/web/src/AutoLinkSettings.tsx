@@ -6,10 +6,7 @@ import {
   Input,
   LoadingState,
   ActionMessage,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  SettingsSection,
 } from "@shcallaway/gui";
 import type { Settings, UpdateSettingsInput } from "@warp/shared";
 import { useEffect, useRef, useState } from "react";
@@ -167,11 +164,8 @@ export function AutoLinkSettings() {
   }
 
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader>
-        <CardTitle>Auto-links</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+    <SettingsSection title="Auto-links">
+      <div className="grid gap-4">
         <ExtensionScan />
         {!settings && !error && <LoadingState />}
         {settings && (
@@ -270,7 +264,7 @@ export function AutoLinkSettings() {
         />
         {error && <ActionMessage tone="error">{error}</ActionMessage>}
         {notice && <ActionMessage tone="notice">{notice}</ActionMessage>}
-      </CardContent>
-    </Card>
+      </div>
+    </SettingsSection>
   );
 }
