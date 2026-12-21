@@ -5,7 +5,11 @@ import {
   Field,
   Input,
   LoadingState,
-  SettingsSection,
+  ActionMessage,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
 } from "@shcallaway/gui";
 import type { Settings, UpdateSettingsInput } from "@warp/shared";
 import { useEffect, useRef, useState } from "react";
@@ -54,13 +58,13 @@ function ExtensionScan() {
   }, []);
   if (!extension)
     return (
-      <p className="text-text-muted">
+      <p className="text-muted-foreground">
         Connect the Warp Chrome extension to scan browsing history.
       </p>
     );
   return (
     <>
-      <p className="text-text-muted">
+      <p className="text-muted-foreground">
         {extension.historyPermission
           ? "Browsing history enabled."
           : "Browsing history not granted."}{" "}
@@ -112,7 +116,7 @@ function ExtensionScan() {
           Extension options
         </Button>
       </div>
-      {scan && <p role="status">{scan}</p>}
+      {scan && <ActionMessage tone="notice">{scan}</ActionMessage>}
     </>
   );
 }
@@ -163,109 +167,110 @@ export function AutoLinkSettings() {
   }
 
   return (
-    <SettingsSection title="Auto-links">
-      <ExtensionScan />
-      {!settings && !error && <LoadingState />}
-      {settings && (
-        <form
-          className="grid max-w-md gap-3"
-          key={JSON.stringify(settings)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            void save({
-              autoLinksEnabled: data.has("enabled"),
-              maxAutoLinks: Number(data.get("limit")),
-              ...(key.trim() ? { anthropicApiKey: key.trim() } : {}),
-            });
-          }}
-        >
-          {settings.anthropicKeyInvalid && (
-            <p role="alert" className="text-status-danger">
-              Anthropic rejected the stored key. Replace it to resume creating
-              auto-links.
-            </p>
-          )}
-          <Field
-            label={
-              settings.hasAnthropicKey
-                ? "Replace Anthropic API key"
-                : "Anthropic API key"
-            }
-            hint={
-              settings.hasAnthropicKey
-                ? `Stored key ends in ${settings.anthropicKeyLast4}.`
-                : undefined
-            }
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Auto-links</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <ExtensionScan />
+        {!settings && !error && <LoadingState />}
+        {settings && (
+          <form
+            className="grid max-w-md gap-4"
+            key={JSON.stringify(settings)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              void save({
+                autoLinksEnabled: data.has("enabled"),
+                maxAutoLinks: Number(data.get("limit")),
+                ...(key.trim() ? { anthropicApiKey: key.trim() } : {}),
+              });
+            }}
           >
-            <Input
-              type="password"
-              value={key}
-              autoComplete="off"
-              onChange={(event) => setKey(event.target.value)}
-            />
-          </Field>
-          <label className="flex items-center gap-2 p-2">
-            <Checkbox
-              name="enabled"
-              defaultChecked={settings.autoLinksEnabled}
-              disabled={!settings.hasAnthropicKey && !key.trim()}
-            />
-            Enable auto-links
-          </label>
-          <Field label="Maximum auto-links">
-            <Input
-              type="number"
-              name="limit"
-              min="1"
-              max="100"
-              step="1"
-              required
-              defaultValue={settings.maxAutoLinks}
-            />
-          </Field>
-          {settings.lastAutoRunAt && (
-            <small className="text-text-muted">
-              Last run:{" "}
-              <time dateTime={settings.lastAutoRunAt}>
-                {new Date(settings.lastAutoRunAt).toLocaleString()}
-              </time>
-            </small>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={busy}>
-              Save settings
-            </Button>
-            {settings.hasAnthropicKey && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setRemoving(true)}
-              >
-                Remove key
-              </Button>
+            {settings.anthropicKeyInvalid && (
+              <ActionMessage tone="error">
+                Anthropic rejected the stored key. Replace it to resume creating
+                auto-links.
+              </ActionMessage>
             )}
-          </div>
-        </form>
-      )}
-      <ConfirmDialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title="Remove the key and disable auto-links?"
-        confirmLabel="Remove key"
-        destructive
-        onConfirm={() => {
-          setRemoving(false);
-          void save({ removeAnthropicKey: true });
-        }}
-      />
-      {error && (
-        <p role="alert" className="text-status-danger">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-    </SettingsSection>
+            <Field
+              label={
+                settings.hasAnthropicKey
+                  ? "Replace Anthropic API key"
+                  : "Anthropic API key"
+              }
+              hint={
+                settings.hasAnthropicKey
+                  ? `Stored key ends in ${settings.anthropicKeyLast4}.`
+                  : undefined
+              }
+            >
+              <Input
+                type="password"
+                value={key}
+                autoComplete="off"
+                onChange={(event) => setKey(event.target.value)}
+              />
+            </Field>
+            <label className="flex items-center gap-2 p-2">
+              <Checkbox
+                name="enabled"
+                defaultChecked={settings.autoLinksEnabled}
+                disabled={!settings.hasAnthropicKey && !key.trim()}
+              />
+              Enable auto-links
+            </label>
+            <Field label="Maximum auto-links">
+              <Input
+                type="number"
+                name="limit"
+                min="1"
+                max="100"
+                step="1"
+                required
+                defaultValue={settings.maxAutoLinks}
+              />
+            </Field>
+            {settings.lastAutoRunAt && (
+              <small className="text-muted-foreground">
+                Last run:{" "}
+                <time dateTime={settings.lastAutoRunAt}>
+                  {new Date(settings.lastAutoRunAt).toLocaleString()}
+                </time>
+              </small>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" disabled={busy}>
+                Save settings
+              </Button>
+              {settings.hasAnthropicKey && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setRemoving(true)}
+                >
+                  Remove key
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
+        <ConfirmDialog
+          open={removing}
+          onOpenChange={setRemoving}
+          title="Remove the key and disable auto-links?"
+          confirmLabel="Remove key"
+          destructive
+          onConfirm={() => {
+            setRemoving(false);
+            void save({ removeAnthropicKey: true });
+          }}
+        />
+        {error && <ActionMessage tone="error">{error}</ActionMessage>}
+        {notice && <ActionMessage tone="notice">{notice}</ActionMessage>}
+      </CardContent>
+    </Card>
   );
 }
