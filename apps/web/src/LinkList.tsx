@@ -3,11 +3,10 @@ import {
   Button,
   Dialog,
   EmptyState,
-  EntityListPage,
   Field,
   FilterBar,
   Input,
-  LoadingState,
+  ListPage,
   Select,
   Table,
   TableBody,
@@ -36,13 +35,7 @@ const exactDate = new Intl.DateTimeFormat(undefined, {
 });
 const numberFormat = new Intl.NumberFormat();
 
-export function LinkList({
-  orgs,
-  children,
-}: {
-  orgs: Org[];
-  children: React.ReactNode;
-}) {
+export function LinkList({ orgs }: { orgs: Org[] }) {
   const [links, setLinks] = useState<Link[] | null>(null);
   const [error, setError] = useState("");
   const [scope, setScope] = useState<Scope>("personal");
@@ -136,7 +129,7 @@ export function LinkList({
 
   return (
     <>
-      <EntityListPage
+      <ListPage
         title="Links"
         actions={
           <Button
@@ -157,29 +150,41 @@ export function LinkList({
               <TabsTrigger
                 ref={scope === "personal" ? activeTab : undefined}
                 value="personal"
-                id="personal-tab"
-                aria-controls="link-results"
               >
                 Personal
               </TabsTrigger>
               <TabsTrigger
                 ref={scope === "team" ? activeTab : undefined}
                 value="team"
-                id="team-tab"
-                aria-controls="link-results"
               >
                 Team
               </TabsTrigger>
             </TabsList>
           </Tabs>
         }
-      >
-        <div
-          id="link-results"
-          role="tabpanel"
-          aria-labelledby={`${scope}-tab`}
-          className="grid gap-4"
-        >
+        status={
+          !links
+            ? error
+              ? "error"
+              : "loading"
+            : !visible.length
+              ? needle && scoped.length
+                ? "no-results"
+                : "empty"
+              : "ready"
+        }
+        error={error}
+        onClearFilters={clearSearch}
+        emptyState={
+          <EmptyState
+            title={
+              scope === "team" && !orgs.length
+                ? "Create or join an organization to share links."
+                : "No links yet."
+            }
+          />
+        }
+        filters={
           <FilterBar
             ref={searchBar}
             search={{
@@ -207,117 +212,95 @@ export function LinkList({
               </Select>
             </div>
           </FilterBar>
-          {error && <ActionMessage tone="error">{error}</ActionMessage>}
-          {!links ? (
-            !error && <LoadingState />
-          ) : !visible.length ? (
-            needle && scoped.length ? (
-              <EmptyState
-                title="No matching links."
-                actions={
-                  <Button variant="outline" type="button" onClick={clearSearch}>
-                    Clear search
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                title={
-                  scope === "team" && !orgs.length
-                    ? "Create or join an organization to share links."
-                    : "No links yet."
-                }
-              />
-            )
-          ) : (
-            <Table
-              className="table-fixed"
-              aria-label={scope === "team" ? "Team links" : "Personal links"}
-            >
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Shortcut</TableHead>
-                  <TableHead scope="col" numeric className="w-14 sm:w-20">
-                    Hits
-                  </TableHead>
-                  <TableHead scope="col" className="w-24 sm:w-36">
-                    Last used
-                  </TableHead>
-                  <TableHead scope="col" className="w-16 text-right">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visible.map((link) => (
-                  <TableRow key={link.id}>
-                    <TableCell className="whitespace-normal">
-                      <a
-                        className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-                        title={`w/${link.slug}`}
-                        href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
-                      >
-                        w/{link.slug}
-                      </a>
-                      {link.org && (
-                        <span
-                          className="block truncate text-ui text-muted-foreground"
-                          title={link.org.name}
-                        >
-                          {link.org.name}
-                        </span>
-                      )}
+        }
+      >
+        {links && visible.length > 0 && (
+          <Table
+            className="table-fixed"
+            aria-label={scope === "team" ? "Team links" : "Personal links"}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Shortcut</TableHead>
+                <TableHead scope="col" numeric className="w-14 sm:w-20">
+                  Hits
+                </TableHead>
+                <TableHead scope="col" className="w-24 sm:w-36">
+                  Last used
+                </TableHead>
+                <TableHead scope="col" className="w-16 text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((link) => (
+                <TableRow key={link.id}>
+                  <TableCell className="whitespace-normal">
+                    <a
+                      className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+                      title={`w/${link.slug}`}
+                      href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
+                    >
+                      w/{link.slug}
+                    </a>
+                    {link.org && (
                       <span
                         className="block truncate text-ui text-muted-foreground"
-                        title={link.url}
+                        title={link.org.name}
                       >
-                        {link.url}
+                        {link.org.name}
                       </span>
-                      {link.description && (
-                        <span
-                          className="block truncate text-ui text-muted-foreground"
-                          title={link.description}
-                        >
-                          {link.description}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell numeric>
-                      {numberFormat.format(link.hits)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal text-ui text-muted-foreground">
-                      {link.lastUsedAt ? (
-                        <time
-                          dateTime={link.lastUsedAt}
-                          title={exactDate.format(new Date(link.lastUsedAt))}
-                        >
-                          {dateFormat.format(new Date(link.lastUsedAt))}
-                        </time>
-                      ) : (
-                        "Never"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                        onClick={(event) =>
-                          openEditor({ link }, event.currentTarget)
-                        }
+                    )}
+                    <span
+                      className="block truncate text-ui text-muted-foreground"
+                      title={link.url}
+                    >
+                      {link.url}
+                    </span>
+                    {link.description && (
+                      <span
+                        className="block truncate text-ui text-muted-foreground"
+                        title={link.description}
                       >
-                        Edit
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-        {children}
-      </EntityListPage>
+                        {link.description}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell numeric>
+                    {numberFormat.format(link.hits)}
+                  </TableCell>
+                  <TableCell className="whitespace-normal text-ui text-muted-foreground">
+                    {link.lastUsedAt ? (
+                      <time
+                        dateTime={link.lastUsedAt}
+                        title={exactDate.format(new Date(link.lastUsedAt))}
+                      >
+                        {dateFormat.format(new Date(link.lastUsedAt))}
+                      </time>
+                    ) : (
+                      "Never"
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
+                      onClick={(event) =>
+                        openEditor({ link }, event.currentTarget)
+                      }
+                    >
+                      Edit
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </ListPage>
       {editor && (
         <LinkEditor
           editor={editor}
