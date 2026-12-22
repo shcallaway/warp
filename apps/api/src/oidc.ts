@@ -41,7 +41,7 @@ async function verifiedClaims(
       audience: clientId,
       requiredClaims: ["exp", "sub"],
     });
-    return payload as Record<string, unknown>;
+    return payload;
   } catch (err) {
     console.error(
       "OIDC id_token verification failed",

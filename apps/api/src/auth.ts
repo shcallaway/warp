@@ -44,7 +44,7 @@ async function sendEmail(to: string, subject: string, text: string) {
   }
 }
 
-type AuthHost = { apiUrl: string; appUrl: string; cookieDomain?: string };
+type AuthHost = { apiUrl: string; appUrl: string; cookieDomain?: string | undefined };
 
 /**
  * One better-auth instance per API host. The public host sets a COOKIE_DOMAIN cookie, which a
@@ -86,16 +86,19 @@ function createAuth(host: AuthHost) {
       },
     },
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
+      before: createAuthMiddleware((ctx) => {
         if (
           ctx.path === "/sign-in/magic-link" &&
           typeof ctx.body?.email === "string" &&
           oidcEnabled &&
           oidcOnlyEmail(ctx.body.email)
         )
-          throw new APIError("FORBIDDEN", {
-            message: "Use SSO to sign in with this address.",
-          });
+          return Promise.reject(
+            new APIError("FORBIDDEN", {
+              message: "Use SSO to sign in with this address.",
+            }),
+          );
+        return Promise.resolve();
       }),
     },
     plugins: [

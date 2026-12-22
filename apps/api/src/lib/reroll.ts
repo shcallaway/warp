@@ -30,7 +30,7 @@ const NEIGHBOR_LIMIT = 8;
 /** Redirect-resolution order for one slug: personal first, then orgs by
  * oldest membership — mirrors resolvePrefixMatch's tie-break. */
 function resolutionOrder(matches: RerollLink[]): RerollLink[] {
-  return [...matches].sort((a, b) => {
+  return matches.toSorted((a, b) => {
     if (!a.orgId !== !b.orgId) return a.orgId ? 1 : -1;
     return (a.memberSince?.getTime() ?? 0) - (b.memberSince?.getTime() ?? 0);
   });
