@@ -6,7 +6,8 @@ function reportError(error, requestId) {
     {
       type: "warp:extension-status",
       status: null,
-      error: error instanceof Error ? error.message : "Extension request failed.",
+      error:
+        error instanceof Error ? error.message : "Extension request failed.",
       requestId: requestId ?? null,
     },
     window.location.origin,
@@ -31,19 +32,21 @@ window.addEventListener("message", (event) => {
     chrome.runtime
       .sendMessage({ type: "auto-links-check", force: true })
       .then((result) =>
-        chrome.runtime.sendMessage({ type: "extension-status" }).then((status) => {
-          if (result?.error) throw new Error(result.error);
-          if (status?.error) throw new Error(status.error);
-          window.postMessage(
-            {
-              type: "warp:extension-status",
-              status,
-              result,
-              requestId: event.data.requestId ?? null,
-            },
-            window.location.origin,
-          );
-        }),
+        chrome.runtime
+          .sendMessage({ type: "extension-status" })
+          .then((status) => {
+            if (result?.error) throw new Error(result.error);
+            if (status?.error) throw new Error(status.error);
+            window.postMessage(
+              {
+                type: "warp:extension-status",
+                status,
+                result,
+                requestId: event.data.requestId ?? null,
+              },
+              window.location.origin,
+            );
+          }),
       )
       .catch((error) => reportError(error, event.data.requestId));
   }

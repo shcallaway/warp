@@ -3,16 +3,17 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { magicLink, organization } from "better-auth/plugins";
 import { Resend } from "resend";
+
 import { config, oidcEnabled } from "./config";
 import { db } from "./db/client";
 import * as schema from "./db/schema";
+import { oidcPlugin, oidcOnlyEmail } from "./oidc";
 import {
   appOrigins,
   onTailnetApiHost,
   tailnetApiOrigin,
   tailnetAppOrigin,
 } from "./tailnet";
-import { oidcPlugin, oidcOnlyEmail } from "./oidc";
 
 const resend = config.RESEND_API_KEY ? new Resend(config.RESEND_API_KEY) : null;
 if (resend && !config.EMAIL_FROM)

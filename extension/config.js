@@ -2,9 +2,18 @@ import { defaults } from "./defaults.js";
 
 export function parseOrigin(value) {
   const url = new URL(value.trim());
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
-      url.pathname !== "/" || url.search || url.hash || ["w", "go"].includes(url.hostname)) {
-    throw new Error("Enter an HTTP(S) origin without a path, query, or credentials.");
+  if (
+    !/^https?:$/.test(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    ["w", "go"].includes(url.hostname)
+  ) {
+    throw new Error(
+      "Enter an HTTP(S) origin without a path, query, or credentials.",
+    );
   }
   return url.origin;
 }
@@ -22,17 +31,30 @@ export function origins({ server, api }) {
 export async function getConfig() {
   const { connection } = await chrome.storage.local.get("connection");
   const config = connection ?? defaults;
-  return { ...config, connected: Boolean(connection) && await chrome.permissions.contains({ origins: origins(config) }) };
+  return {
+    ...config,
+    connected:
+      Boolean(connection) &&
+      (await chrome.permissions.contains({ origins: origins(config) })),
+  };
 }
 
 export async function apiFetch(path, init = {}, config) {
   const current = await getConfig();
-  if (!current.connected || (config && (config.api !== current.api || config.server !== current.server))) {
+  if (
+    !current.connected ||
+    (config && (config.api !== current.api || config.server !== current.server))
+  ) {
     throw new Error("Connect your Warp server in extension options.");
   }
   const headers = new Headers(init.headers);
   if (init.body) headers.set("Content-Type", "application/json");
-  const request = { ...init, headers, credentials: "include", redirect: "error" };
+  const request = {
+    ...init,
+    headers,
+    credentials: "include",
+    redirect: "error",
+  };
   const url = current.api + path;
   const response = await fetch(url, request);
   if (response.status !== 401) return response;

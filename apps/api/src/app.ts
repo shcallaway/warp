@@ -1,3 +1,13 @@
+import { createMcpApp } from "@warp/mcp";
+import {
+  autoLinkCandidatesSchema,
+  createLinkSchema,
+  normalizeSlug,
+  rerollRequestSchema,
+  updateLinkSchema,
+  updateSettingsSchema,
+} from "@warp/shared";
+import { MAX_TOKEN_NAME_LENGTH } from "@warp/shared/constants";
 import {
   and,
   count,
@@ -14,25 +24,9 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
-import {
-  autoLinkCandidatesSchema,
-  createLinkSchema,
-  normalizeSlug,
-  rerollRequestSchema,
-  updateLinkSchema,
-  updateSettingsSchema,
-} from "@warp/shared";
-import { MAX_TOKEN_NAME_LENGTH } from "@warp/shared/constants";
-import { blockSurface } from "./surface";
-import { createMcpApp } from "@warp/mcp";
+
 import { authForRequest } from "./auth";
 import { config, oidcEnabled } from "./config";
-import {
-  appOrigins,
-  originsFor,
-  tailnetApiOrigin,
-  tailnetAppOrigin,
-} from "./tailnet";
 import { db } from "./db/client";
 import {
   autoLinkExclusions,
@@ -54,10 +48,17 @@ import {
   nameLinks,
   validateAnthropicKey,
 } from "./lib/naming";
-import { buildRerollCycle } from "./lib/reroll";
-import { likePrefixPattern, resolvePrefixMatch } from "./lib/prefix";
 import { PAT_PREFIX, generateToken, hashToken } from "./lib/pat";
+import { likePrefixPattern, resolvePrefixMatch } from "./lib/prefix";
+import { buildRerollCycle } from "./lib/reroll";
 import { buildTarget } from "./lib/target";
+import { blockSurface } from "./surface";
+import {
+  appOrigins,
+  originsFor,
+  tailnetApiOrigin,
+  tailnetAppOrigin,
+} from "./tailnet";
 
 type Env = { Variables: { userId: string } };
 

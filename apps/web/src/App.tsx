@@ -26,10 +26,11 @@ import {
 } from "@shcallaway/gui";
 import { Link2, Settings as SettingsIcon } from "@shcallaway/gui/icons";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+
 import { AutoLinkSettings } from "./AutoLinkSettings";
-import { LinkList } from "./LinkList";
 import { api, API_URL } from "./lib/api";
 import { authClient, useListOrganizations, useSession } from "./lib/auth";
+import { LinkList } from "./LinkList";
 
 const params = new URLSearchParams(location.search);
 const inviteId = /^\/accept-invitation\/([A-Za-z0-9_-]+)$/.exec(

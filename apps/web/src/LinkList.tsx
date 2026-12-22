@@ -18,9 +18,10 @@ import {
   TabsList,
   TabsTrigger,
 } from "@shcallaway/gui";
-import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
 import type { Link } from "@warp/shared";
+import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+
 import { api, API_URL } from "./lib/api";
 
 type Org = { id: string; name: string };

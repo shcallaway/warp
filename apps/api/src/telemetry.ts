@@ -5,7 +5,7 @@ import { createMiddleware } from "hono/factory";
 
 const enabled = Boolean(
   process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
-    process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+  process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
 );
 if (enabled) {
   new NodeSDK({

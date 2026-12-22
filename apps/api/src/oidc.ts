@@ -1,5 +1,6 @@
 import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+
 import { config } from "./config";
 
 /** Gmail ignores dots and +tags; other domains compare case-insensitively. */

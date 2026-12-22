@@ -10,6 +10,7 @@ import {
 } from "@shcallaway/gui";
 import type { Settings, UpdateSettingsInput } from "@warp/shared";
 import { useEffect, useRef, useState } from "react";
+
 import { api } from "./lib/api";
 
 type ExtensionStatus = {
