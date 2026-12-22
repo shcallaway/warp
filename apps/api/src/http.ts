@@ -25,7 +25,7 @@ export async function getSessionUserId(
   return session?.user.id ?? null;
 }
 
-export async function getPatUserId(c: Context<Env>): Promise<string | null> {
+async function getPatUserId(c: Context<Env>): Promise<string | null> {
   const authz = c.req.header("authorization") ?? "";
   if (!authz.startsWith(`Bearer ${PAT_PREFIX}`)) return null;
   const token = authz.slice("Bearer ".length);

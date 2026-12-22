@@ -1,3 +1,4 @@
+/// <reference types="chrome" />
 import { defaults } from "./defaults.js";
 
 /** Rejection handler for best-effort calls whose failure needs no handling. */

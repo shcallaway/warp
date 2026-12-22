@@ -1,0 +1,8 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": ["extension/{background,bridge,popup,options}.js"],
+      "project": ["extension/*.{js,mjs}"]
+    }
+  }
+}

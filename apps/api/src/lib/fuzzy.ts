@@ -22,7 +22,7 @@ function editDistance(a: string, b: string): number {
  * edit distances. Shared by `closestSlugs` (suggestion lists) and
  * `bestConfidentMatch` (auto-redirect).
  */
-export function scoredSlugs(
+function scoredSlugs(
   input: string,
   slugs: string[],
 ): { slug: string; score: number }[] {

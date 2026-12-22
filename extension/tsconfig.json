@@ -1,5 +1,11 @@
 {
   "extends": "@shcallaway/lint/tsconfig/web.json",
-  "compilerOptions": { "allowJs": true, "noEmit": true, "types": ["chrome"] },
-  "include": ["*.js", "*.mjs"]
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true
+  },
+  "include": [
+    "*.js",
+    "*.mjs"
+  ]
 }

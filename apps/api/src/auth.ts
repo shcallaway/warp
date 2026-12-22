@@ -143,7 +143,7 @@ function createAuth(host: AuthHost) {
   });
 }
 
-export const auth = createAuth({
+const auth = createAuth({
   apiUrl: config.API_URL,
   appUrl: config.APP_URL,
   cookieDomain: config.COOKIE_DOMAIN,
