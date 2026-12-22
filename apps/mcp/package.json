@@ -7,7 +7,6 @@
   },
   "scripts": {
     "stdio": "bun src/index.ts",
-    "typecheck": "tsc --noEmit",
     "build": "bun build --target bun src/index.ts --outdir dist"
   },
   "dependencies": {
@@ -17,7 +16,6 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.0",
-    "typescript": "^5.9.0"
+    "@types/bun": "^1.2.0"
   }
 }

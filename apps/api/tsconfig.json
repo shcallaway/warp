@@ -1,7 +1,12 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "@shcallaway/lint/tsconfig/bun.json",
   "compilerOptions": {
-    "types": ["bun"]
+    "types": [
+      "bun"
+    ]
   },
-  "include": ["src", "drizzle.config.ts"]
+  "include": [
+    "src",
+    "drizzle.config.ts"
+  ]
 }
