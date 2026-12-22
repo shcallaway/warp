@@ -79,7 +79,7 @@ function dialogTitle(deleting: boolean, editing: boolean): string {
   return editing ? "Edit link" : "New link";
 }
 
-function LinksTable({
+function LinkResults({
   links,
   scope,
   onEdit,
@@ -337,7 +337,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
         }
       >
         {links && visible.length > 0 && (
-          <LinksTable
+          <LinkResults
             links={visible}
             scope={scope}
             onEdit={(link, control) => openEditor({ link }, control)}
