@@ -1,5 +1,5 @@
 {
-  "extends": "@shcallaway/lint/tsconfig/bun.json",
+  "extends": "@shcallaway/lint/tsconfig/web.json",
   "include": [
     "src"
   ]

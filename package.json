@@ -13,7 +13,8 @@
     "fix": "shcallaway-lint fix"
   },
   "devDependencies": {
-    "@shcallaway/lint": "https://github.com/shcallaway/lint/releases/download/v0.3.1/shcallaway-lint-0.3.1.tgz"
+    "@shcallaway/lint": "https://github.com/shcallaway/lint/releases/download/v0.3.1/shcallaway-lint-0.3.1.tgz",
+    "@types/chrome": "0.3.10"
   },
   "packageManager": "bun@1.4.4"
 }
