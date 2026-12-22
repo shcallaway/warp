@@ -1,4 +1,4 @@
-import { createLinkSchema, updateLinkSchema } from "@warp/shared";
+import { createLinkSchema, updateLinkSchema, isPresent } from "@warp/shared";
 import { and, eq, ilike, inArray, or } from "drizzle-orm";
 import type { Hono } from "hono";
 
@@ -22,7 +22,7 @@ import type { Env } from "../http";
 
 function scopeFilter(scope: string | undefined, userId: string) {
   if (scope === "personal") return eq(links.userId, userId);
-  if (scope)
+  if (isPresent(scope))
     return and(
       eq(links.orgId, scope),
       inArray(links.orgId, memberOrgIds(userId)),
@@ -38,7 +38,7 @@ export function linkRoutes(api: Hono<Env>) {
     // scope=personal | scope=<orgId> narrows the namespace; the membership
     // subquery still applies to an org scope, so it can never widen access.
     const own = scopeFilter(scope, userId);
-    const where = q
+    const where = isPresent(q)
       ? and(
           own,
           or(
@@ -83,7 +83,7 @@ export function linkRoutes(api: Hono<Env>) {
     const { slug, url, description, orgId } = parsed.data;
     const userId = c.get("userId");
     let orgName: string | null = null;
-    if (orgId) {
+    if (isPresent(orgId)) {
       // Membership check and org-name fetch in one query; any member may
       // create org links.
       const [m] = await db
@@ -101,7 +101,7 @@ export function linkRoutes(api: Hono<Env>) {
       const [row] = await db
         .insert(links)
         .values(
-          orgId
+          isPresent(orgId)
             ? {
                 orgId,
                 createdBy: userId,
@@ -118,7 +118,7 @@ export function linkRoutes(api: Hono<Env>) {
       if (isUniqueViolation(err)) {
         return c.json(
           {
-            error: `w/${slug} already exists${orgName ? ` in ${orgName}` : ""}`,
+            error: `w/${slug} already exists${isPresent(orgName) ? ` in ${orgName}` : ""}`,
           },
           409,
         );
@@ -168,7 +168,7 @@ export function linkRoutes(api: Hono<Env>) {
     // Deleting an auto link is a rejection: never auto-create that URL again.
     // Auto rows are always personal (user_id set); org links never interact
     // with exclusions.
-    if (row.origin === "auto" && row.userId) {
+    if (row.origin === "auto" && isPresent(row.userId)) {
       await db
         .insert(autoLinkExclusions)
         .values({ userId: row.userId, url: row.url })

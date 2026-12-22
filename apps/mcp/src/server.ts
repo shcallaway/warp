@@ -9,12 +9,15 @@ export interface ServerOptions {
   token: string;
 }
 
+const errorBodySchema = z.object({ error: z.string().optional() });
+
 function opSummary(query?: string) {
   const q = query?.toLowerCase();
   return operations
     .filter(
       (op) =>
-        !q ||
+        q === undefined ||
+        q === "" ||
         op.name.toLowerCase().includes(q) ||
         op.description.toLowerCase().includes(q),
     )
@@ -33,13 +36,20 @@ export function createServer(opts: ServerOptions): McpServer {
       const res = await opts.apiFetch(path, {
         ...init,
         headers: {
-          ...(init?.body ? { "Content-Type": "application/json" } : {}),
+          ...(init?.body !== undefined && init.body !== null
+            ? { "Content-Type": "application/json" }
+            : {}),
           Authorization: `Bearer ${opts.token}`,
         },
       });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok)
-        throw new Error(body.error ?? `warp api returned ${res.status}`);
+      const body: unknown = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const failure = errorBodySchema.safeParse(body);
+        throw new Error(
+          (failure.success ? failure.data.error : undefined) ??
+            `warp api returned ${res.status}`,
+        );
+      }
       return body;
     },
   };

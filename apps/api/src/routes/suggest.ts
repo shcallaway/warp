@@ -1,4 +1,4 @@
-import { normalizeSlug } from "@warp/shared";
+import { normalizeSlug, isPresent } from "@warp/shared";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
 
@@ -47,7 +47,7 @@ export function suggestRoutes(api: Hono<Env>) {
             id: source.id,
             slug: source.slug,
             url: source.url,
-            org: source.orgId
+            org: isPresent(source.orgId)
               ? { id: source.orgId, name: source.orgName ?? "Organization" }
               : null,
           },

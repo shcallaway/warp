@@ -1,3 +1,4 @@
+import { isPresent } from "@warp/shared";
 import { eq, inArray, or } from "drizzle-orm";
 import type { Context, Next } from "hono";
 
@@ -10,8 +11,8 @@ import { PAT_PREFIX, hashToken } from "./lib/pat";
 export type Env = { Variables: { userId: string } };
 
 export function isUniqueViolation(err: unknown): boolean {
-  for (let e = err; e instanceof Error; e = e.cause as Error) {
-    if ((e as { code?: string }).code === "23505") return true;
+  for (let e: unknown = err; e instanceof Error; e = e.cause) {
+    if ("code" in e && e.code === "23505") return true;
   }
   return false;
 }
@@ -37,13 +38,15 @@ async function getPatUserId(c: Context<Env>): Promise<string | null> {
   db.update(pats)
     .set({ lastUsedAt: new Date() })
     .where(eq(pats.id, row.id))
-    .catch((err: unknown) => console.error("pat last_used update failed", err));
+    .catch((err: unknown) => {
+      console.error("pat last_used update failed", err);
+    });
   return row.userId;
 }
 
 export async function requireAuth(c: Context<Env>, next: Next) {
   const userId = (await getPatUserId(c)) ?? (await getSessionUserId(c));
-  if (!userId) return c.json({ error: "unauthorized" }, 401);
+  if (!isPresent(userId)) return c.json({ error: "unauthorized" }, 401);
   c.set("userId", userId);
   return next();
 }
@@ -79,9 +82,11 @@ export function serializeLink(
     slug: row.slug,
     url: row.url,
     description: row.description,
-    origin: row.origin as "user" | "auto",
-    org: row.orgId ? { id: row.orgId, name: names?.orgName ?? "" } : null,
-    createdBy: row.createdBy
+    origin: row.origin,
+    org: isPresent(row.orgId)
+      ? { id: row.orgId, name: names?.orgName ?? "" }
+      : null,
+    createdBy: isPresent(row.createdBy)
       ? { id: row.createdBy, name: names?.creatorName ?? "" }
       : null,
     hits: row.hits,
@@ -94,13 +99,13 @@ export function serializeLink(
 // Single-row variant for create/update responses (the list endpoint joins
 // instead); two point lookups, never on the hot path.
 export async function serializeLinkWithNames(row: typeof links.$inferSelect) {
-  const [org] = row.orgId
+  const [org] = isPresent(row.orgId)
     ? await db
         .select({ name: organization.name })
         .from(organization)
         .where(eq(organization.id, row.orgId))
     : [];
-  const [creator] = row.createdBy
+  const [creator] = isPresent(row.createdBy)
     ? await db
         .select({ name: user.name, email: user.email })
         .from(user)

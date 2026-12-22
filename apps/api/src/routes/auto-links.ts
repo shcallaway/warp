@@ -1,4 +1,4 @@
-import { autoLinkCandidatesSchema } from "@warp/shared";
+import { autoLinkCandidatesSchema, isPresent } from "@warp/shared";
 import { eq } from "drizzle-orm";
 import type { Hono } from "hono";
 
@@ -25,7 +25,10 @@ export function autoLinkRoutes(api: Hono<Env>) {
       .select()
       .from(userSettings)
       .where(eq(userSettings.userId, userId));
-    if (!settings?.autoLinksEnabled || !settings.anthropicKeyEncrypted) {
+    if (
+      settings?.autoLinksEnabled !== true ||
+      !isPresent(settings.anthropicKeyEncrypted)
+    ) {
       return c.json({ error: "auto-links disabled or no key configured" }, 412);
     }
     // One AI run per ~day per user, so a misbehaving client can't burn the

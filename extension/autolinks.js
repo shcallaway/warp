@@ -5,7 +5,16 @@
 // the shortlist below. The server enforces its own filters, caps, and a 20h
 // rate limit, so this worker can afford to be dumb.
 
-import { apiFetch, getConfig, ignoreFailure } from "./config.js";
+import {
+  apiFetch,
+  getConfig,
+  ignoreFailure,
+  isRecord,
+  readJson,
+  readLocal,
+} from "./config.js";
+
+/** @typedef {{ skipped?: string, created?: number }} AutoLinksResult */
 
 export const aliases = new Set(["w", "go"]);
 
@@ -21,7 +30,13 @@ const JUNK_PATHS =
 const SEARCH_PAGES =
   /^https:\/\/(www\.)?(google\.[a-z.]+\/search|bing\.com\/search|duckduckgo\.com\/|kagi\.com\/search)/i;
 
+/**
+ * @param {string} raw
+ * @param {{ server: string, api: string }} origins
+ * @returns {string | null}
+ */
 export function normalizeUrl(raw, { server, api }) {
+  /** @type {URL} */
   let url;
   try {
     url = new URL(raw);
@@ -47,27 +62,99 @@ export function normalizeUrl(raw, { server, api }) {
   return normalized;
 }
 
+/** @type {Promise<AutoLinksResult> | null} */
 let runInFlight = null;
 
+/**
+ * @param {boolean} [force]
+ * @returns {Promise<AutoLinksResult>}
+ */
 export function runOnce(force = false) {
-  if (runInFlight) return runInFlight;
+  if (runInFlight !== null) return runInFlight;
   runInFlight = run(force).finally(() => {
     runInFlight = null;
   });
   return runInFlight;
 }
 
-async function run(force = false) {
+/**
+ * Shortlists frequently visited pages from local history.
+ * @param {{ server: string, api: string }} config
+ * @param {number} now
+ */
+async function collectCandidates(config, now) {
+  const items = await chrome.history.search({
+    text: "",
+    startTime: now - LOOKBACK_MS,
+    maxResults: 10000,
+  });
+
+  // Merge history entries by normalized URL, keeping the freshest title.
+  /** @type {Map<string, { url: string, title: string, rawUrls: string[], lastVisit: number }>} */
+  const pages = new Map();
+  for (const item of items) {
+    const url = normalizeUrl(item.url ?? "", config);
+    if (url === null) continue;
+    const page = pages.get(url) ?? {
+      url,
+      title: "",
+      rawUrls: [],
+      lastVisit: 0,
+    };
+    page.rawUrls.push(item.url ?? "");
+    if ((item.lastVisitTime ?? 0) >= page.lastVisit) {
+      page.lastVisit = item.lastVisitTime ?? 0;
+      page.title = item.title ?? page.title;
+    }
+    pages.set(url, page);
+  }
+
+  // chrome.history visitCount is all-time; compute windowed visits and
+  // distinct days via getVisits, but only for a rough top slice so we don't
+  // hammer the API with thousands of calls.
+  const top = [...pages.values()].slice(0, 200);
+  /** @type {{ url: string, title: string, visitCount: number, distinctDays: number }[]} */
+  const candidates = [];
+  for (const page of top) {
+    /** @type {chrome.history.VisitItem[]} */
+    let visits = [];
+    for (const raw of page.rawUrls) {
+      const v = await chrome.history
+        .getVisits({ url: raw })
+        .catch(() => /** @type {chrome.history.VisitItem[]} */ ([]));
+      visits = visits.concat(v);
+    }
+    const recent = visits.filter(
+      (v) => (v.visitTime ?? 0) >= now - LOOKBACK_MS,
+    );
+    const days = new Set(
+      recent.map((v) => Math.floor((v.visitTime ?? 0) / 86400000)),
+    );
+    if (recent.length >= MIN_VISITS && days.size >= MIN_DISTINCT_DAYS) {
+      candidates.push({
+        url: page.url,
+        title: page.title.slice(0, 300),
+        visitCount: recent.length,
+        distinctDays: days.size,
+      });
+    }
+  }
+  return candidates;
+}
+
+/**
+ * @param {boolean} force
+ * @returns {Promise<AutoLinksResult>}
+ */
+async function run(force) {
   const config = await getConfig();
   if (!config.connected) return { skipped: "server-permission" };
   const now = Date.now();
-  const { autoLinksLastAttempt } = await chrome.storage.local.get(
-    "autoLinksLastAttempt",
-  );
+  const lastAttempt = await readLocal("autoLinksLastAttempt");
   if (
     !force &&
-    autoLinksLastAttempt &&
-    now - autoLinksLastAttempt < ATTEMPT_THROTTLE_MS
+    typeof lastAttempt === "number" &&
+    now - lastAttempt < ATTEMPT_THROTTLE_MS
   ) {
     return { skipped: "local-throttle" };
   }
@@ -81,63 +168,17 @@ async function run(force = false) {
   const settingsRes = await apiFetch("/api/settings", {}, config).catch(
     () => null,
   );
-  if (!settingsRes?.ok) return { skipped: "settings-unavailable" };
-  const settings = await settingsRes.json();
-  if (!settings.autoLinksEnabled || !settings.hasAnthropicKey) {
+  if (settingsRes?.ok !== true) return { skipped: "settings-unavailable" };
+  const settings = await readJson(settingsRes);
+  if (
+    !isRecord(settings) ||
+    settings.autoLinksEnabled !== true ||
+    settings.hasAnthropicKey !== true
+  ) {
     return { skipped: "disabled" };
   }
 
-  const items = await chrome.history.search({
-    text: "",
-    startTime: now - LOOKBACK_MS,
-    maxResults: 10000,
-  });
-
-  // Merge history entries by normalized URL, keeping the freshest title.
-  const pages = new Map();
-  for (const item of items) {
-    const url = normalizeUrl(item.url ?? "", config);
-    if (!url) continue;
-    const page = pages.get(url) ?? {
-      url,
-      title: "",
-      rawUrls: [],
-      lastVisit: 0,
-    };
-    page.rawUrls.push(item.url);
-    if ((item.lastVisitTime ?? 0) >= page.lastVisit) {
-      page.lastVisit = item.lastVisitTime ?? 0;
-      page.title = item.title ?? page.title;
-    }
-    pages.set(url, page);
-  }
-
-  // chrome.history visitCount is all-time; compute windowed visits and
-  // distinct days via getVisits, but only for a rough top slice so we don't
-  // hammer the API with thousands of calls.
-  const top = [...pages.values()].slice(0, 200);
-  const candidates = [];
-  for (const page of top) {
-    let visits = [];
-    for (const raw of page.rawUrls) {
-      const v = await chrome.history.getVisits({ url: raw }).catch(() => []);
-      visits = visits.concat(v);
-    }
-    const recent = visits.filter(
-      (v) => (v.visitTime ?? 0) >= now - LOOKBACK_MS,
-    );
-    const days = new Set(
-      recent.map((v) => Math.floor((v.visitTime ?? 0) / 86400000)),
-    );
-    if (recent.length >= MIN_VISITS && days.size >= MIN_DISTINCT_DAYS) {
-      candidates.push({
-        url: page.url,
-        title: (page.title ?? "").slice(0, 300),
-        visitCount: recent.length,
-        distinctDays: days.size,
-      });
-    }
-  }
+  const candidates = await collectCandidates(config, now);
   if (candidates.length === 0) {
     await chrome.storage.local.set({
       autoLinksLastResult: { checkedAt: now, created: 0 },
@@ -154,14 +195,15 @@ async function run(force = false) {
     },
     config,
   ).catch(() => null);
-  if (!res?.ok) {
+  if (res?.ok !== true) {
     await chrome.storage.local.set({
       autoLinksLastResult: { checkedAt: now, created: 0 },
     });
     return { created: 0 };
   }
 
-  const { created } = await res.json();
+  const body = await readJson(res);
+  const created = isRecord(body) ? body.created : undefined;
   if (Array.isArray(created) && created.length > 0) {
     // A subtle "something new" nudge; the popup clears it on open.
     chrome.action
