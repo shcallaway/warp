@@ -1,6 +1,10 @@
 // Narrow bridge between the Warp dashboard and this extension. The page can
 // request capability/status information and a user-initiated auto-link scan;
 // no browsing-history records cross this boundary.
+/**
+ * @param {unknown} error
+ * @param {string | null} [requestId]
+ */
 function reportError(error, requestId) {
   window.postMessage(
     {
@@ -12,6 +16,16 @@ function reportError(error, requestId) {
     },
     window.location.origin,
   );
+}
+
+/**
+ * @param {string | null} [requestId]
+ * @returns {(error: unknown) => void}
+ */
+function failWith(requestId) {
+  return (error) => {
+    reportError(error, requestId);
+  };
 }
 
 window.addEventListener("message", (event) => {
@@ -26,7 +40,7 @@ window.addEventListener("message", (event) => {
           window.location.origin,
         );
       })
-      .catch((error) => reportError(error));
+      .catch(failWith());
   }
   if (event.data?.type === "warp:web-auto-links-check") {
     chrome.runtime
@@ -48,7 +62,7 @@ window.addEventListener("message", (event) => {
             );
           }),
       )
-      .catch((error) => reportError(error, event.data.requestId));
+      .catch(failWith(event.data.requestId));
   }
   if (event.data?.type === "warp:web-open-extension-options") {
     chrome.runtime
@@ -56,6 +70,6 @@ window.addEventListener("message", (event) => {
       .then((result) => {
         if (result?.error) throw new Error(result.error);
       })
-      .catch((error) => reportError(error));
+      .catch(failWith());
   }
 });

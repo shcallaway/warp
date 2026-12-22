@@ -1,4 +1,10 @@
-import { apiFetch, getConfig, handle, ignoreFailure } from "./config.js";
+import {
+  apiFetch,
+  errorMessage,
+  getConfig,
+  handle,
+  ignoreFailure,
+} from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const config = await getConfig();
@@ -21,6 +27,11 @@ const action = (id, fn) =>
       }
     }),
   );
+
+/** @param {unknown} error */
+function showError(error) {
+  status.textContent = errorMessage(error);
+}
 
 function render() {
   const q = $("query").value.trim().toLowerCase();
@@ -60,45 +71,46 @@ function render() {
       edit.setAttribute("aria-label", `Edit w/${link.slug}`);
       edit.addEventListener("click", () => {
         open(`${config.server}/?edit=${encodeURIComponent(link.id)}`).catch(
-          (error) => {
-            status.textContent = error.message;
-          },
+          showError,
         );
       });
       const remove = document.createElement("button");
       remove.textContent = "Delete";
       remove.className = "secondary";
       remove.setAttribute("aria-label", `Delete w/${link.slug}`);
-      remove.addEventListener("click", handle(async () => {
-        if (remove.textContent === "Delete") {
-          remove.textContent = "Confirm";
-          remove.setAttribute(
-            "aria-label",
-            `Confirm deletion of w/${link.slug}`,
-          );
-          setTimeout(() => {
-            remove.textContent = "Delete";
-            remove.setAttribute("aria-label", `Delete w/${link.slug}`);
-          }, 3000);
-          return;
-        }
-        remove.disabled = true;
-        try {
-          const result = await apiFetch(
-            `/api/links/${encodeURIComponent(link.id)}`,
-            { method: "DELETE" },
-            config,
-          );
-          if (!result.ok)
-            throw new Error(`Could not delete link (${result.status}).`);
-          links = links.filter((item) => item.id !== link.id);
-          render();
-        } catch (error) {
-          status.textContent = error.message;
-        } finally {
-          remove.disabled = false;
-        }
-      }));
+      remove.addEventListener(
+        "click",
+        handle(async () => {
+          if (remove.textContent === "Delete") {
+            remove.textContent = "Confirm";
+            remove.setAttribute(
+              "aria-label",
+              `Confirm deletion of w/${link.slug}`,
+            );
+            setTimeout(() => {
+              remove.textContent = "Delete";
+              remove.setAttribute("aria-label", `Delete w/${link.slug}`);
+            }, 3000);
+            return;
+          }
+          remove.disabled = true;
+          try {
+            const result = await apiFetch(
+              `/api/links/${encodeURIComponent(link.id)}`,
+              { method: "DELETE" },
+              config,
+            );
+            if (!result.ok)
+              throw new Error(`Could not delete link (${result.status}).`);
+            links = links.filter((item) => item.id !== link.id);
+            render();
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            remove.disabled = false;
+          }
+        }),
+      );
       row.append(details, edit, remove);
       return row;
     }),
@@ -173,28 +185,33 @@ action("scan", async () => {
     : `Scan complete. ${result.created} links created.`;
   if (result.created) await load();
 });
-$("token-form").addEventListener("submit", handle(async (event) => {
-  event.preventDefault();
-  const input = $("token");
-  if (!input.value.trim().startsWith("warp_")) {
-    status.textContent = "Warp tokens start with warp_.";
-    return;
-  }
-  await chrome.storage.local.set({
-    apiToken: { origin: config.api, value: input.value.trim() },
-  });
-  input.value = "";
-  await load();
-  if (!$("token-form").hidden)
-    status.textContent = "Warp did not accept that token.";
-}));
+$("token-form").addEventListener(
+  "submit",
+  handle(async (event) => {
+    event.preventDefault();
+    const input = $("token");
+    if (!input.value.trim().startsWith("warp_")) {
+      status.textContent = "Warp tokens start with warp_.";
+      return;
+    }
+    await chrome.storage.local.set({
+      apiToken: { origin: config.api, value: input.value.trim() },
+    });
+    input.value = "";
+    await load();
+    if (!$("token-form").hidden)
+      status.textContent = "Warp did not accept that token.";
+  }),
+);
 
 if (!config.connected)
   status.textContent = "Connect your Warp server in options.";
 else {
   for (const id of ["new", "dashboard", "scan"]) $(id).hidden = false;
   void chrome.action.setBadgeText({ text: "" }).catch(ignoreFailure);
-  void chrome.runtime.sendMessage({ type: "auto-links-check" }).catch(ignoreFailure);
+  void chrome.runtime
+    .sendMessage({ type: "auto-links-check" })
+    .catch(ignoreFailure);
   void load();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const key = `reroll:${tab?.id}`;

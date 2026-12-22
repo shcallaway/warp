@@ -2,7 +2,13 @@
 // The auto-links miner lives in autolinks.js, the page toast in toast.js.
 
 import { aliases, normalizeUrl, runOnce } from "./autolinks.js";
-import { apiFetch, getConfig, ignoreFailure, pattern } from "./config.js";
+import {
+  apiFetch,
+  getConfig,
+  ignoreFailure,
+  pattern,
+  respondWithError,
+} from "./config.js";
 import {
   flashBadge,
   showMissToast,
@@ -12,45 +18,43 @@ import {
 
 let configuring = Promise.resolve();
 function syncConfig() {
-  configuring = configuring
-    .catch(ignoreFailure)
-    .then(async () => {
-      const { server, api, connected } = await getConfig();
-      await chrome.declarativeNetRequest.updateDynamicRules({
-        removeRuleIds: [1],
-        addRules: connected
-          ? [
-              {
-                id: 1,
-                action: {
-                  type: "redirect",
-                  redirect: { regexSubstitution: `${api}/w/\\1` },
-                },
-                condition: {
-                  regexFilter: "^https?://(?:w|go)/(.*)$",
-                  resourceTypes: ["main_frame"],
-                },
+  configuring = configuring.catch(ignoreFailure).then(async () => {
+    const { server, api, connected } = await getConfig();
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [1],
+      addRules: connected
+        ? [
+            {
+              id: 1,
+              action: {
+                type: "redirect",
+                redirect: { regexSubstitution: `${api}/w/\\1` },
               },
-            ]
-          : [],
-      });
-      const scripts = await chrome.scripting.getRegisteredContentScripts({
+              condition: {
+                regexFilter: "^https?://(?:w|go)/(.*)$",
+                resourceTypes: ["main_frame"],
+              },
+            },
+          ]
+        : [],
+    });
+    const scripts = await chrome.scripting.getRegisteredContentScripts({
+      ids: ["warp-dashboard"],
+    });
+    if (scripts.length)
+      await chrome.scripting.unregisterContentScripts({
         ids: ["warp-dashboard"],
       });
-      if (scripts.length)
-        await chrome.scripting.unregisterContentScripts({
-          ids: ["warp-dashboard"],
-        });
-      if (connected)
-        await chrome.scripting.registerContentScripts([
-          {
-            id: "warp-dashboard",
-            matches: [pattern(server)],
-            js: ["bridge.js"],
-            runAt: "document_start",
-          },
-        ]);
-    });
+    if (connected)
+      await chrome.scripting.registerContentScripts([
+        {
+          id: "warp-dashboard",
+          matches: [pattern(server)],
+          js: ["bridge.js"],
+          runAt: "document_start",
+        },
+      ]);
+  });
   return configuring;
 }
 const sync = () => void syncConfig().catch(console.error);
@@ -63,10 +67,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onInstalled.addListener((details) => {
   void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
   sync();
-  chrome.alarms.create("auto-links", {
-    periodInMinutes: 1440,
-    delayInMinutes: 1,
-  });
+  chrome.alarms
+    .create("auto-links", { periodInMinutes: 1440, delayInMinutes: 1 })
+    .catch(console.error);
   if (details.reason === "install")
     chrome.runtime.openOptionsPage().catch(ignoreFailure);
 });
@@ -85,7 +88,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       "sync-config",
     ].includes(msg?.type)
   )
-    return;
+    return false;
   void (async () => {
     const internal = sender.url?.startsWith(chrome.runtime.getURL("/"));
     const { server, connected } = await getConfig();
@@ -117,8 +120,10 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
         await reroll(tab);
         return { ok: true };
       }
+      default:
+        return undefined;
     }
-  })().then(respond, (error) => respond({ error: error.message }));
+  })().then(respond, respondWithError(respond));
   return true;
 });
 
@@ -149,9 +154,11 @@ async function extensionStatus() {
 // Chrome only enters keyword mode after the keyword + space.
 // ---------------------------------------------------------------------------
 
-chrome.omnibox.setDefaultSuggestion({
-  description: "Warp to a saved link — start typing a slug",
-});
+chrome.omnibox
+  .setDefaultSuggestion({
+    description: "Warp to a saved link — start typing a slug",
+  })
+  .catch(console.error);
 
 function escapeXml(s) {
   return String(s)
@@ -181,7 +188,10 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
         `/api/suggest?slug=${encodeURIComponent(slug)}`,
         { signal: controller.signal },
       );
-      if (!res.ok) return suggest([]);
+      if (!res.ok) {
+        suggest([]);
+        return;
+      }
       const { suggestions } = await res.json();
       suggest(
         (suggestions ?? []).map((s) => ({
@@ -195,11 +205,18 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   }, 120);
 });
 
-chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
+chrome.omnibox.onInputEntered.addListener((text, disposition) => {
+  enterSlug(text, disposition).catch(console.error);
+});
+
+async function enterSlug(text, disposition) {
   const slug = text.trim();
   if (!slug) return;
   const { api, connected } = await getConfig();
-  if (!connected) return chrome.runtime.openOptionsPage();
+  if (!connected) {
+    await chrome.runtime.openOptionsPage();
+    return;
+  }
   const url = `${api}/w/${encodeURIComponent(slug)}`;
   if (disposition === "newForegroundTab") {
     chrome.tabs.create({ url }).catch(ignoreFailure);
@@ -208,7 +225,7 @@ chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
   } else {
     chrome.tabs.update({ url }).catch(ignoreFailure);
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // Re-roll (docs/reroll.md). webNavigation watches warps land (slug parsed on
@@ -228,19 +245,19 @@ const EXPECTED_NAV_MS = 15 * 1000;
 const HISTORY_LOOKBACK_MS = 90 * 24 * 3600 * 1000;
 const HISTORY_CANDIDATES = 10;
 
+function slugSegment(url, parts, { api, server }) {
+  if (aliases.has(url.hostname)) return parts[1];
+  if (url.origin !== api) return null;
+  if (parts[1] === "w") return parts[2];
+  const reserved = ["api", "auth", "mcp", "health"].includes(parts[1]);
+  return api !== server && !reserved ? parts[1] : null;
+}
+
 function parseWarpSlug(raw, { api, server }) {
   const url = new URL(raw);
   if (!/^https?:$/.test(url.protocol)) return null;
   const parts = url.pathname.split("/");
-  const seg = aliases.has(url.hostname)
-    ? parts[1]
-    : url.origin === api && parts[1] === "w"
-      ? parts[2]
-      : url.origin === api &&
-          api !== server &&
-          !["api", "auth", "mcp", "health"].includes(parts[1])
-        ? parts[1]
-        : null;
+  const seg = slugSegment(url, parts, { api, server });
   return /^[a-z0-9][a-z0-9_-]*$/i.test(seg ?? "") ? seg.toLowerCase() : null;
 }
 
@@ -433,7 +450,9 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
     byUrl.set(url, prev);
   }
   return [...byUrl.values()]
-    .sort((a, b) => b.visitCount - a.visitCount || b.lastVisit - a.lastVisit)
+    .toSorted(
+      (a, b) => b.visitCount - a.visitCount || b.lastVisit - a.lastVisit,
+    )
     .slice(0, HISTORY_CANDIDATES)
     .map(({ url, title, visitCount }) => ({ url, title, visitCount }));
 }

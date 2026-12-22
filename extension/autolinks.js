@@ -39,7 +39,7 @@ export function normalizeUrl(raw, { server, api }) {
     return null;
   if (JUNK_PATHS.test(url.pathname)) return null;
   url.hash = "";
-  for (const param of [...url.searchParams.keys()]) {
+  for (const param of Array.from(url.searchParams.keys())) {
     if (TRACKING_PARAMS.test(param)) url.searchParams.delete(param);
   }
   const normalized = url.toString();
@@ -167,7 +167,9 @@ async function run(force = false) {
     chrome.action
       .setBadgeText({ text: String(created.length) })
       .catch(ignoreFailure);
-    chrome.action.setBadgeBackgroundColor({ color: "#71717a" }).catch(ignoreFailure);
+    chrome.action
+      .setBadgeBackgroundColor({ color: "#71717a" })
+      .catch(ignoreFailure);
   }
   const createdCount = Array.isArray(created) ? created.length : 0;
   await chrome.storage.local.set({

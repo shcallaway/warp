@@ -1,6 +1,11 @@
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+function envOr(name, fallback) {
+  const value = process.env[name];
+  return value !== undefined && value !== "" ? value : fallback;
+}
+
 function origin(value) {
   const url = new URL(value);
   if (
@@ -20,9 +25,9 @@ function origin(value) {
 }
 
 const server = origin(
-  process.env.WARP_EXTENSION_SERVER_URL || "http://localhost:5173",
+  envOr("WARP_EXTENSION_SERVER_URL", "http://localhost:5173"),
 );
-const api = origin(process.env.WARP_EXTENSION_API_URL || server);
+const api = origin(envOr("WARP_EXTENSION_API_URL", server));
 const root = import.meta.dir;
 const out = join(root, "dist");
 await mkdir(out, { recursive: true });

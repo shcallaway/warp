@@ -35,7 +35,7 @@ export async function showMissToast(tabId, slug) {
   let key = null;
   try {
     const commands = await chrome.commands.getAll();
-    key = commands.find((c) => c.name === "reroll")?.shortcut || null;
+    key = commands.find((c) => c.name === "reroll")?.shortcut ?? null;
   } catch {
     // getAll unavailable — skip the hint.
   }
@@ -88,7 +88,10 @@ function renderWarpToast(text, dimPrefix, opts) {
   }
   if (pulse) pill.classList.add("pulse");
   shadow.append(style, pill);
-  (document.body ?? document.documentElement).appendChild(host);
+  // <body> may not exist yet when injected at document start.
+  (document.querySelector("body") ?? document.documentElement).appendChild(
+    host,
+  );
   requestAnimationFrame(() => pill.classList.add("show"));
   setTimeout(() => {
     pill.classList.remove("show");

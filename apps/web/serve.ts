@@ -43,9 +43,9 @@ Bun.serve({
     const filePath = join(root, requested);
     if (filePath !== root && !filePath.startsWith(root + sep))
       return new Response("not found", { status: 404 });
-    const hashed =
-      requested.startsWith(`${sep}assets${sep}`) ||
-      requested.startsWith("/assets/");
+    const hashed = [`${sep}assets${sep}`, "/assets/"].some((prefix) =>
+      requested.startsWith(prefix),
+    );
     if (requested !== "/" && requested !== sep) {
       const asset = await serveFile(filePath, {
         "cache-control": hashed

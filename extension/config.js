@@ -17,6 +17,21 @@ export function handle(listener) {
   };
 }
 
+/**
+ * @param {(response: { error: string }) => void} respond
+ * @returns {(error: unknown) => void}
+ */
+export function respondWithError(respond) {
+  return (error) => {
+    respond({ error: errorMessage(error) });
+  };
+}
+
+/** @param {unknown} error */
+export function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function parseOrigin(value) {
   const url = new URL(value.trim());
   if (
