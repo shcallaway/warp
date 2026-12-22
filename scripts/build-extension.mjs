@@ -1,20 +1,29 @@
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+/**
+ * @param {string} name
+ * @param {string} fallback
+ * @returns {string}
+ */
 function envOr(name, fallback) {
   const value = process.env[name];
   return value !== undefined && value !== "" ? value : fallback;
 }
 
+/**
+ * @param {string} value
+ * @returns {string}
+ */
 function origin(value) {
   const url = new URL(value);
   if (
     !/^https?:$/.test(url.protocol) ||
-    url.username ||
-    url.password ||
+    url.username !== "" ||
+    url.password !== "" ||
     url.pathname !== "/" ||
-    url.search ||
-    url.hash ||
+    url.search !== "" ||
+    url.hash !== "" ||
     ["w", "go"].includes(url.hostname)
   ) {
     throw new Error(

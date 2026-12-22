@@ -9,6 +9,7 @@ import {
   SettingsSection,
 } from "@shcallaway/gui";
 import {
+  isPresent,
   type Settings,
   settingsSchema,
   type UpdateSettingsInput,
@@ -43,8 +44,8 @@ const extensionMessageSchema = z.object({
 type ScanResult = z.infer<typeof extensionMessageSchema>["result"];
 
 function scanSummary(error: string | null | undefined, result: ScanResult) {
-  if (error) return error;
-  if (result?.skipped) {
+  if (isPresent(error)) return error;
+  if (isPresent(result?.skipped)) {
     const reason =
       result.skipped === "disabled"
         ? "enable auto-links and add a key first"
@@ -67,7 +68,7 @@ function ExtensionScan() {
       if (!message.success) return;
       const { status, result, requestId, error } = message.data;
       if (status) setExtension(status);
-      if (!requestId || requestId !== request.current) return;
+      if (!isPresent(requestId) || requestId !== request.current) return;
       window.clearTimeout(timeout.current);
       request.current = null;
       setPending(false);
@@ -95,7 +96,7 @@ function ExtensionScan() {
         {extension.pageFeedbackPermission
           ? "Page feedback enabled."
           : "Page feedback not granted."}{" "}
-        {extension.lastCheckAt &&
+        {typeof extension.lastCheckAt === "number" &&
           `Last scan: ${new Date(extension.lastCheckAt).toLocaleString()} (${extension.lastCreated} created).`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -130,12 +131,12 @@ function ExtensionScan() {
         <Button
           type="button"
           variant="ghost"
-          onClick={() =>
+          onClick={() => {
             window.postMessage(
               { type: "warp:web-open-extension-options" },
               location.origin,
-            )
-          }
+            );
+          }}
         >
           Extension options
         </Button>
@@ -155,7 +156,7 @@ export function AutoLinkSettings() {
 
   useEffect(() => {
     let active = true;
-    void api("/api/settings", settingsSchema)
+    api("/api/settings", settingsSchema)
       .then((value) => {
         if (active) setSettings(value);
       })
@@ -168,7 +169,7 @@ export function AutoLinkSettings() {
     };
   }, []);
 
-  async function save(body: UpdateSettingsInput) {
+  async function submit(body: UpdateSettingsInput) {
     setBusy(true);
     setError("");
     setNotice("");
@@ -190,6 +191,9 @@ export function AutoLinkSettings() {
       setBusy(false);
     }
   }
+  function save(body: UpdateSettingsInput) {
+    submit(body).catch(console.error);
+  }
 
   return (
     <SettingsSection title="Auto-links">
@@ -203,7 +207,7 @@ export function AutoLinkSettings() {
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
-              void save({
+              save({
                 autoLinksEnabled: data.has("enabled"),
                 maxAutoLinks: Number(data.get("limit")),
                 ...(key.trim() ? { anthropicApiKey: key.trim() } : {}),
@@ -232,7 +236,9 @@ export function AutoLinkSettings() {
                 type="password"
                 value={key}
                 autoComplete="off"
-                onChange={(event) => setKey(event.target.value)}
+                onChange={(event) => {
+                  setKey(event.target.value);
+                }}
               />
             </Field>
             <label
@@ -258,7 +264,7 @@ export function AutoLinkSettings() {
                 defaultValue={settings.maxAutoLinks}
               />
             </Field>
-            {settings.lastAutoRunAt && (
+            {isPresent(settings.lastAutoRunAt) && (
               <small className="text-muted-foreground">
                 Last run:{" "}
                 <time dateTime={settings.lastAutoRunAt}>
@@ -275,7 +281,9 @@ export function AutoLinkSettings() {
                   type="button"
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => setRemoving(true)}
+                  onClick={() => {
+                    setRemoving(true);
+                  }}
                 >
                   Remove key
                 </Button>
@@ -291,7 +299,7 @@ export function AutoLinkSettings() {
           destructive
           onConfirm={() => {
             setRemoving(false);
-            void save({ removeAnthropicKey: true });
+            save({ removeAnthropicKey: true });
           }}
         />
         {error && <ActionMessage tone="error">{error}</ActionMessage>}

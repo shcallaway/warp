@@ -5,6 +5,17 @@ import { ignoreFailure } from "./config.js";
 // "re-rolling…" naturally becomes "re-roll failed" on error or is wiped by
 // the navigation on success. Returns false on pages that refuse injection
 // (chrome://, Web Store, PDFs) so callers can fall back to a badge flash.
+/**
+ * @typedef {{ pulse?: boolean, ttl?: number }} ToastOptions
+ */
+
+/**
+ * @param {number} tabId
+ * @param {string} text
+ * @param {string | null | undefined} dimPrefix
+ * @param {ToastOptions} [opts]
+ * @returns {Promise<boolean>}
+ */
 export async function showToast(tabId, text, dimPrefix, opts) {
   try {
     if (!(await chrome.permissions.contains({ origins: ["<all_urls>"] })))
@@ -21,6 +32,11 @@ export async function showToast(tabId, text, dimPrefix, opts) {
   }
 }
 
+/**
+ * @param {number} tabId
+ * @param {string} slug
+ * @param {string} typedSlug
+ */
 export async function showWarpToast(tabId, slug, typedSlug) {
   const dim = typedSlug !== slug ? `w/${typedSlug} → ` : null;
   if (!(await showToast(tabId, `w/${slug}`, dim))) {
@@ -31,6 +47,10 @@ export async function showWarpToast(tabId, slug, typedSlug) {
 // On a miss the page already explains itself; the toast just teaches that the
 // re-roll hotkey works here too, using the live binding (Chrome may have
 // dropped or remapped the suggested key). Unbound → no hint to give.
+/**
+ * @param {number} tabId
+ * @param {string} slug
+ */
 export async function showMissToast(tabId, slug) {
   let key = null;
   try {
@@ -39,8 +59,8 @@ export async function showMissToast(tabId, slug) {
   } catch {
     // getAll unavailable — skip the hint.
   }
-  if (!key) return;
-  void showToast(tabId, `${key} to re-roll`, `w/${slug} missed · `, {
+  if (key === null || key === "") return;
+  await showToast(tabId, `${key} to re-roll`, `w/${slug} missed · `, {
     ttl: 3500,
   });
 }
@@ -49,6 +69,11 @@ export async function showMissToast(tabId, slug) {
 // Its visual contract matches the popup's visual style; this plain-DOM
 // copy is necessary because a service worker cannot mount the React package
 // into arbitrary destination pages.
+/**
+ * @param {string} text
+ * @param {string | null} dimPrefix
+ * @param {ToastOptions | null} opts
+ */
 function renderWarpToast(text, dimPrefix, opts) {
   const { pulse = false, ttl = 2200 } = opts ?? {};
   const ID = "__warp_toast_host";
@@ -78,7 +103,7 @@ function renderWarpToast(text, dimPrefix, opts) {
   pill.setAttribute("role", "status");
   pill.setAttribute("aria-live", "polite");
   pill.setAttribute("aria-atomic", "true");
-  if (dimPrefix) {
+  if (dimPrefix !== null && dimPrefix !== "") {
     const dim = document.createElement("span");
     dim.className = "dim";
     dim.textContent = dimPrefix;
@@ -92,13 +117,21 @@ function renderWarpToast(text, dimPrefix, opts) {
   (document.querySelector("body") ?? document.documentElement).appendChild(
     host,
   );
-  requestAnimationFrame(() => pill.classList.add("show"));
+  requestAnimationFrame(() => {
+    pill.classList.add("show");
+  });
   setTimeout(() => {
     pill.classList.remove("show");
-    setTimeout(() => host.remove(), 250);
+    setTimeout(() => {
+      host.remove();
+    }, 250);
   }, ttl);
 }
 
+/**
+ * @param {number} tabId
+ * @param {string} text
+ */
 export function flashBadge(tabId, text) {
   chrome.action.setBadgeText({ tabId, text }).catch(ignoreFailure);
   setTimeout(() => {

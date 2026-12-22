@@ -1,3 +1,4 @@
+import { isPresent } from "@warp/shared";
 import { createMiddleware } from "hono/factory";
 
 import { config } from "./config";
@@ -52,7 +53,7 @@ export function blockSurface() {
     if (
       paths.some((entry) => {
         const prefix = entry.endsWith("/*") ? entry.slice(0, -2) : undefined;
-        return prefix
+        return isPresent(prefix)
           ? path === prefix || path.startsWith(`${prefix}/`)
           : path === entry;
       })

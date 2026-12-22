@@ -58,7 +58,7 @@ export const operations: Operation[] = [
     }),
     run: (input, ctx) =>
       ctx.call(
-        `/api/links${input.q ? `?q=${encodeURIComponent(input.q)}` : ""}`,
+        `/api/links${input.q !== undefined && input.q !== "" ? `?q=${encodeURIComponent(input.q)}` : ""}`,
       ),
   }),
   defineOperation({

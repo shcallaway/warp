@@ -6,7 +6,10 @@ import {
   apiFetch,
   getConfig,
   ignoreFailure,
+  isRecord,
   pattern,
+  readJson,
+  readLocal,
   respondWithError,
 } from "./config.js";
 import {
@@ -15,6 +18,79 @@ import {
   showToast,
   showWarpToast,
 } from "./toast.js";
+
+/**
+ * @typedef {{
+ *   api: string,
+ *   sessionId: string,
+ *   slug: string,
+ *   originalUrl: string,
+ *   createdAt: number,
+ *   expectedAt: number,
+ *   lastResult: { source: string, position: number } | null,
+ * }} RerollSession
+ * @typedef {{ slug: string, at: number, api: string }} PendingWarp
+ * @typedef {{ api: string, server: string }} Origins
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {PendingWarp | undefined}
+ */
+function parsePending(value) {
+  if (
+    isRecord(value) &&
+    typeof value.slug === "string" &&
+    typeof value.at === "number" &&
+    typeof value.api === "string"
+  ) {
+    return { slug: value.slug, at: value.at, api: value.api };
+  }
+  return undefined;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {RerollSession | undefined}
+ */
+function parseSession(value) {
+  if (
+    !isRecord(value) ||
+    typeof value.api !== "string" ||
+    typeof value.sessionId !== "string" ||
+    typeof value.slug !== "string" ||
+    typeof value.originalUrl !== "string" ||
+    typeof value.createdAt !== "number"
+  ) {
+    return undefined;
+  }
+  const last = value.lastResult;
+  return {
+    api: value.api,
+    sessionId: value.sessionId,
+    slug: value.slug,
+    originalUrl: value.originalUrl,
+    createdAt: value.createdAt,
+    expectedAt: typeof value.expectedAt === "number" ? value.expectedAt : 0,
+    lastResult:
+      isRecord(last) &&
+      typeof last.source === "string" &&
+      typeof last.position === "number"
+        ? { source: last.source, position: last.position }
+        : null,
+  };
+}
+
+/**
+ * Reads session-storage keys; values are unchecked until parsed.
+ * @param {string | string[]} keys
+ * @returns {Promise<Record<string, unknown>>}
+ */
+async function readSession(keys) {
+  /** @type {Record<string, unknown>} */
+  const stored = await chrome.storage.session.get(keys);
+  return stored;
+}
 
 let configuring = Promise.resolve();
 function syncConfig() {
@@ -41,7 +117,7 @@ function syncConfig() {
     const scripts = await chrome.scripting.getRegisteredContentScripts({
       ids: ["warp-dashboard"],
     });
-    if (scripts.length)
+    if (scripts.length > 0)
       await chrome.scripting.unregisterContentScripts({
         ids: ["warp-dashboard"],
       });
@@ -57,15 +133,19 @@ function syncConfig() {
   });
   return configuring;
 }
-const sync = () => void syncConfig().catch(console.error);
+function sync() {
+  syncConfig().catch(console.error);
+}
 chrome.runtime.onStartup.addListener(sync);
 chrome.permissions.onRemoved.addListener(sync);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.connection) sync();
+  if (area === "local" && changes.connection !== undefined) sync();
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
-  void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+  chrome.storage.local
+    .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
+    .catch(console.error);
   sync();
   chrome.alarms
     .create("auto-links", { periodInMinutes: 1440, delayInMinutes: 1 })
@@ -74,74 +154,86 @@ chrome.runtime.onInstalled.addListener((details) => {
     chrome.runtime.openOptionsPage().catch(ignoreFailure);
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-links") void runOnce().catch(ignoreFailure);
+  if (alarm.name === "auto-links") runOnce().catch(ignoreFailure);
 });
+
+const MESSAGE_TYPES = new Set([
+  "auto-links-check",
+  "extension-status",
+  "open-extension-options",
+  "reroll-active-tab",
+  "sync-config",
+]);
+
+/**
+ * @param {string} type
+ * @param {boolean} force
+ * @param {chrome.runtime.MessageSender} sender
+ * @returns {Promise<unknown>}
+ */
+async function handleMessage(type, force, sender) {
+  const internal = sender.url?.startsWith(chrome.runtime.getURL("/")) === true;
+  const { server, connected } = await getConfig();
+  if (
+    !internal &&
+    (!connected || sender.origin !== server || sender.frameId !== 0)
+  ) {
+    throw new Error("This page is not the configured Warp dashboard.");
+  }
+  switch (type) {
+    case "auto-links-check":
+      return runOnce(force);
+    case "extension-status":
+      return extensionStatus();
+    case "open-extension-options":
+      await chrome.runtime.openOptionsPage();
+      return { ok: true };
+    case "sync-config":
+      if (!internal)
+        throw new Error("Open extension options to change the connection.");
+      await syncConfig();
+      return { ok: true };
+    case "reroll-active-tab": {
+      if (!internal) throw new Error("Open the extension popup to re-roll.");
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      await reroll(tab);
+      return { ok: true };
+    }
+    default:
+      return undefined;
+  }
+}
+
 // The popup pings on open so enabling the feature takes effect without
 // waiting for tomorrow's alarm.
-chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  if (
-    ![
-      "auto-links-check",
-      "extension-status",
-      "open-extension-options",
-      "reroll-active-tab",
-      "sync-config",
-    ].includes(msg?.type)
-  )
-    return false;
-  void (async () => {
-    const internal = sender.url?.startsWith(chrome.runtime.getURL("/"));
-    const { server, connected } = await getConfig();
-    if (
-      !internal &&
-      (!connected || sender.origin !== server || sender.frameId !== 0)
-    ) {
-      throw new Error("This page is not the configured Warp dashboard.");
-    }
-    switch (msg.type) {
-      case "auto-links-check":
-        return runOnce(Boolean(msg.force));
-      case "extension-status":
-        return extensionStatus();
-      case "open-extension-options":
-        await chrome.runtime.openOptionsPage();
-        return { ok: true };
-      case "sync-config":
-        if (!internal)
-          throw new Error("Open extension options to change the connection.");
-        await syncConfig();
-        return { ok: true };
-      case "reroll-active-tab": {
-        if (!internal) throw new Error("Open the extension popup to re-roll.");
-        const [tab] = await chrome.tabs.query({
-          active: true,
-          currentWindow: true,
-        });
-        await reroll(tab);
-        return { ok: true };
-      }
-      default:
-        return undefined;
-    }
-  })().then(respond, respondWithError(respond));
-  return true;
-});
+chrome.runtime.onMessage.addListener(
+  (/** @type {unknown} */ msg, sender, respond) => {
+    const type = isRecord(msg) ? msg.type : undefined;
+    if (typeof type !== "string" || !MESSAGE_TYPES.has(type)) return false;
+    const force = isRecord(msg) && msg.force === true;
+    handleMessage(type, force, sender).then(respond, respondWithError(respond));
+    return true;
+  },
+);
 
 async function extensionStatus() {
   const [historyPermission, pageFeedbackPermission, stored] = await Promise.all(
     [
       chrome.permissions.contains({ permissions: ["history"] }),
       chrome.permissions.contains({ origins: ["<all_urls>"] }),
-      chrome.storage.local.get("autoLinksLastResult"),
+      readLocal("autoLinksLastResult"),
     ],
   );
-  const result = stored.autoLinksLastResult ?? {};
+  const result = isRecord(stored) ? stored : {};
   return {
     installed: true,
     historyPermission,
     pageFeedbackPermission,
-    lastCheckAt: result.checkedAt ?? null,
-    lastCreated: result.created ?? 0,
+    lastCheckAt: typeof result.checkedAt === "number" ? result.checkedAt : null,
+    lastCreated: typeof result.created === "number" ? result.created : 0,
   };
 }
 
@@ -160,8 +252,9 @@ chrome.omnibox
   })
   .catch(console.error);
 
+/** @param {string} s */
 function escapeXml(s) {
-  return String(s)
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -169,39 +262,74 @@ function escapeXml(s) {
     .replace(/'/g, "&apos;");
 }
 
+/**
+ * @param {unknown} body
+ * @returns {chrome.omnibox.SuggestResult[]}
+ */
+function parseSuggestions(body) {
+  const raw = isRecord(body) ? body.suggestions : undefined;
+  if (!Array.isArray(raw)) return [];
+  /** @type {unknown[]} */
+  const items = raw;
+  return items.flatMap((item) => {
+    if (
+      !isRecord(item) ||
+      typeof item.slug !== "string" ||
+      typeof item.url !== "string"
+    ) {
+      return [];
+    }
+    const org = item.org;
+    const orgName =
+      isRecord(org) && typeof org.name === "string" && org.name !== ""
+        ? ` <dim>[${escapeXml(org.name)}]</dim>`
+        : "";
+    return [
+      {
+        content: item.slug,
+        description: `<match>w/${escapeXml(item.slug)}</match>${orgName} <dim>${escapeXml(item.url)}</dim>`,
+      },
+    ];
+  });
+}
+
+/** @type {ReturnType<typeof setTimeout> | null} */
 let suggestTimer = null;
+/** @type {AbortController | null} */
 let suggestAbort = null;
+
+/**
+ * @param {string} slug
+ * @param {(suggestions: chrome.omnibox.SuggestResult[]) => void} suggest
+ */
+async function suggestFor(slug, suggest) {
+  const controller = new AbortController();
+  suggestAbort = controller;
+  try {
+    const res = await apiFetch(
+      `/api/suggest?slug=${encodeURIComponent(slug)}`,
+      { signal: controller.signal },
+    );
+    if (!res.ok) {
+      suggest([]);
+      return;
+    }
+    suggest(parseSuggestions(await readJson(res)));
+  } catch {
+    // Aborted (newer keystroke) or offline — just drop this round.
+  }
+}
 
 chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   const slug = text.trim();
-  if (suggestTimer) clearTimeout(suggestTimer);
-  if (suggestAbort) suggestAbort.abort();
-  if (!slug) {
+  if (suggestTimer !== null) clearTimeout(suggestTimer);
+  if (suggestAbort !== null) suggestAbort.abort();
+  if (slug === "") {
     suggest([]);
     return;
   }
-  suggestTimer = setTimeout(async () => {
-    const controller = new AbortController();
-    suggestAbort = controller;
-    try {
-      const res = await apiFetch(
-        `/api/suggest?slug=${encodeURIComponent(slug)}`,
-        { signal: controller.signal },
-      );
-      if (!res.ok) {
-        suggest([]);
-        return;
-      }
-      const { suggestions } = await res.json();
-      suggest(
-        (suggestions ?? []).map((s) => ({
-          content: s.slug,
-          description: `<match>w/${escapeXml(s.slug)}</match>${s.org?.name ? ` <dim>[${escapeXml(s.org.name)}]</dim>` : ""} <dim>${escapeXml(s.url)}</dim>`,
-        })),
-      );
-    } catch {
-      // Aborted (newer keystroke) or offline — just drop this round.
-    }
+  suggestTimer = setTimeout(() => {
+    suggestFor(slug, suggest).catch(console.error);
   }, 120);
 });
 
@@ -209,9 +337,13 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
   enterSlug(text, disposition).catch(console.error);
 });
 
+/**
+ * @param {string} text
+ * @param {string} disposition
+ */
 async function enterSlug(text, disposition) {
   const slug = text.trim();
-  if (!slug) return;
+  if (slug === "") return;
   const { api, connected } = await getConfig();
   if (!connected) {
     await chrome.runtime.openOptionsPage();
@@ -245,24 +377,47 @@ const EXPECTED_NAV_MS = 15 * 1000;
 const HISTORY_LOOKBACK_MS = 90 * 24 * 3600 * 1000;
 const HISTORY_CANDIDATES = 10;
 
+// Human labels for reroll_events sources, shown in the result toast.
+const REROLL_SOURCE_LABELS = new Map([
+  ["original", "back to the original"],
+  ["shadow", "shadowed link"],
+  ["neighbor", "similar slug"],
+  ["history", "from your history"],
+  ["ai", "AI guess"],
+]);
+
+/**
+ * @param {URL} url
+ * @param {string[]} parts
+ * @param {Origins} origins
+ * @returns {string | null}
+ */
 function slugSegment(url, parts, { api, server }) {
-  if (aliases.has(url.hostname)) return parts[1];
+  if (aliases.has(url.hostname)) return parts[1] ?? null;
   if (url.origin !== api) return null;
-  if (parts[1] === "w") return parts[2];
-  const reserved = ["api", "auth", "mcp", "health"].includes(parts[1]);
-  return api !== server && !reserved ? parts[1] : null;
+  if (parts[1] === "w") return parts[2] ?? null;
+  const reserved = ["api", "auth", "mcp", "health"].includes(parts[1] ?? "");
+  return api !== server && !reserved ? (parts[1] ?? null) : null;
 }
 
+/**
+ * @param {string} raw
+ * @param {Origins} origins
+ * @returns {string | null}
+ */
 function parseWarpSlug(raw, { api, server }) {
   const url = new URL(raw);
   if (!/^https?:$/.test(url.protocol)) return null;
   const parts = url.pathname.split("/");
   const seg = slugSegment(url, parts, { api, server });
-  return /^[a-z0-9][a-z0-9_-]*$/i.test(seg ?? "") ? seg.toLowerCase() : null;
+  return seg !== null && /^[a-z0-9][a-z0-9_-]*$/i.test(seg)
+    ? seg.toLowerCase()
+    : null;
 }
 
 // The SPA's miss page: a warp that matched nothing 302s to /new?slug=<typed>.
 // The slug param distinguishes it from a user opening /new by hand.
+/** @param {string} raw */
 function isMissPage(raw) {
   try {
     const url = new URL(raw);
@@ -272,6 +427,7 @@ function isMissPage(raw) {
   }
 }
 
+/** @type {Map<number, Promise<void>>} */
 const pendingWrites = new Map();
 chrome.webNavigation.onBeforeNavigate.addListener(
   (details) => {
@@ -281,15 +437,17 @@ chrome.webNavigation.onBeforeNavigate.addListener(
       const config = await getConfig();
       if (!config.connected) return;
       const slug = parseWarpSlug(url, config);
-      if (slug)
+      if (slug !== null)
         await chrome.storage.session.set({
           [`pending:${tabId}`]: { slug, at: Date.now(), api: config.api },
         });
     })().catch(console.error);
     pendingWrites.set(tabId, work);
-    void work.finally(() => {
-      if (pendingWrites.get(tabId) === work) pendingWrites.delete(tabId);
-    });
+    work
+      .finally(() => {
+        if (pendingWrites.get(tabId) === work) pendingWrites.delete(tabId);
+      })
+      .catch(console.error);
   },
   { url: [{ schemes: ["http", "https"] }] },
 );
@@ -301,44 +459,55 @@ chrome.webNavigation.onBeforeNavigate.addListener(
 // differ from the typed one (prefix completion, typo correction) — the toast
 // shows both, and the re-roll session uses the resolved slug so its shadow/
 // neighbor tiers work on the link that really matched.
-const lastResolved = new Map(); // tabId -> { slug, match }
+/** @type {Map<number, { slug: string, origin: string, at: number }>} */
+const lastResolved = new Map();
 
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
-    const get = (name) =>
-      (details.responseHeaders ?? []).find((h) => h.name.toLowerCase() === name)
-        ?.value ?? null;
-    const slug = get("x-warp-slug");
-    if (!/^[a-z0-9][a-z0-9_-]*$/.test(slug ?? "")) return;
+    const slug =
+      (details.responseHeaders ?? []).find(
+        (h) => h.name.toLowerCase() === "x-warp-slug",
+      )?.value ?? null;
+    if (slug === null || !/^[a-z0-9][a-z0-9_-]*$/.test(slug)) return;
     lastResolved.set(details.tabId, {
       slug,
       origin: new URL(details.url).origin,
       at: Date.now(),
-      match: get("x-warp-match") ?? "exact",
     });
   },
   { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] },
   ["responseHeaders"],
 );
 
+/**
+ * @param {number} tabId
+ * @param {string} slug
+ * @param {string} typedSlug
+ * @param {boolean} missed
+ */
+function announceLanding(tabId, slug, typedSlug, missed) {
+  const shown = missed
+    ? showMissToast(tabId, slug)
+    : showWarpToast(tabId, slug, typedSlug);
+  shown.catch(ignoreFailure);
+}
+
+/** @param {chrome.webNavigation.WebNavigationTransitionCallbackDetails} details */
 async function handleNavigationCommitted(details) {
   if (details.frameId !== 0 || details.tabId < 0) return;
   await pendingWrites.get(details.tabId);
   const { api, server } = await getConfig();
   const pendKey = `pending:${details.tabId}`;
   const sessKey = `reroll:${details.tabId}`;
-  const store = await chrome.storage.session.get([pendKey, sessKey]);
+  const store = await readSession([pendKey, sessKey]);
 
-  const pending = store[pendKey];
-  if (
-    pending &&
-    pending.api === api &&
-    Date.now() - pending.at < PENDING_TTL_MS
-  ) {
+  const pending = parsePending(store[pendKey]);
+  if (pending?.api === api && Date.now() - pending.at < PENDING_TTL_MS) {
     await chrome.storage.session.remove(pendKey);
     const resolved = lastResolved.get(details.tabId);
     lastResolved.delete(details.tabId);
+    /** @type {URL | null} */
     let landing;
     try {
       landing = new URL(details.url);
@@ -353,7 +522,7 @@ async function handleNavigationCommitted(details) {
     const missed = landing?.origin === server && isMissPage(details.url);
     if (
       !missed &&
-      (!landing ||
+      (landing === null ||
         landing.origin === server ||
         landing.origin === api ||
         aliases.has(landing.hostname))
@@ -375,22 +544,21 @@ async function handleNavigationCommitted(details) {
         expectedAt: 0,
       },
     });
-    if (missed) void showMissToast(details.tabId, slug);
-    else void showWarpToast(details.tabId, slug, pending.slug);
+    announceLanding(details.tabId, slug, pending.slug, missed);
     return;
   }
 
-  const sess = store[sessKey];
-  if (!sess || sess.api !== api) return;
-  if (sess.expectedAt && Date.now() - sess.expectedAt < EXPECTED_NAV_MS) {
+  const sess = parseSession(store[sessKey]);
+  if (sess === undefined || sess.api !== api) return;
+  if (sess.expectedAt > 0 && Date.now() - sess.expectedAt < EXPECTED_NAV_MS) {
     // Our own re-roll navigation (or a redirect it triggered) — keep going.
     // First commit after a press shows the result toast; lastResult is
     // cleared so follow-up redirects within the window don't repeat it.
-    if (sess.lastResult) {
+    if (sess.lastResult !== null) {
       const { source, position } = sess.lastResult;
       sess.lastResult = null;
       await chrome.storage.session.set({ [sessKey]: sess });
-      const label = REROLL_SOURCE_LABELS[source] ?? source;
+      const label = REROLL_SOURCE_LABELS.get(source) ?? source;
       if (
         !(await showToast(
           details.tabId,
@@ -408,7 +576,7 @@ async function handleNavigationCommitted(details) {
 }
 
 chrome.webNavigation.onCommitted.addListener((details) => {
-  void handleNavigationCommitted(details).catch(ignoreFailure);
+  handleNavigationCommitted(details).catch(ignoreFailure);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -421,7 +589,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // auto-links miner, top N by visits then recency. Raw history stays local;
 // only this shortlist rides the re-roll request, and only URLs the user is
 // actually navigated to are ever persisted server-side.
+/**
+ * @param {string} slug
+ * @param {string} originalUrl
+ * @param {Origins} config
+ */
 async function slugHistoryCandidates(slug, originalUrl, config) {
+  /** @type {chrome.history.HistoryItem[]} */
   let items = [];
   try {
     items = await chrome.history.search({
@@ -432,10 +606,11 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
   } catch {
     return [];
   }
+  /** @type {Map<string, { url: string, title: string, visitCount: number, lastVisit: number }>} */
   const byUrl = new Map();
   for (const item of items) {
     const url = normalizeUrl(item.url ?? "", config);
-    if (!url || url === originalUrl) continue;
+    if (url === null || url === originalUrl) continue;
     const prev = byUrl.get(url) ?? {
       url,
       title: "",
@@ -450,41 +625,51 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
     byUrl.set(url, prev);
   }
   return [...byUrl.values()]
-    .toSorted(
-      (a, b) => b.visitCount - a.visitCount || b.lastVisit - a.lastVisit,
-    )
+    .toSorted((a, b) => {
+      const byVisits = b.visitCount - a.visitCount;
+      return byVisits !== 0 ? byVisits : b.lastVisit - a.lastVisit;
+    })
     .slice(0, HISTORY_CANDIDATES)
     .map(({ url, title, visitCount }) => ({ url, title, visitCount }));
 }
 
+/** @type {Set<number>} */
 const rerollInFlight = new Set();
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === "reroll") void reroll(tab).catch(ignoreFailure);
+  if (command === "reroll") reroll(tab).catch(ignoreFailure);
 });
 
-// Human labels for reroll_events sources, shown in the result toast.
-const REROLL_SOURCE_LABELS = {
-  original: "back to the original",
-  shadow: "shadowed link",
-  neighbor: "similar slug",
-  history: "from your history",
-  ai: "AI guess",
-};
+/**
+ * @param {unknown} body
+ * @returns {{ url: string, source: string, position: number } | undefined}
+ */
+function parseRerollResponse(body) {
+  if (
+    isRecord(body) &&
+    typeof body.url === "string" &&
+    typeof body.source === "string" &&
+    typeof body.position === "number"
+  ) {
+    return { url: body.url, source: body.source, position: body.position };
+  }
+  return undefined;
+}
 
+/** @param {chrome.tabs.Tab | undefined} tab */
 async function reroll(tab) {
   const tabId = tab?.id;
   if (typeof tabId !== "number" || tabId < 0 || rerollInFlight.has(tabId))
     return;
   const config = await getConfig();
   const sessKey = `reroll:${tabId}`;
-  const { [sessKey]: sess } = await chrome.storage.session.get(sessKey);
+  const sess = parseSession((await readSession(sessKey))[sessKey]);
   if (
-    !sess ||
+    sess === undefined ||
     sess.api !== config.api ||
     Date.now() - sess.createdAt > REROLL_TTL_MS
   ) {
-    if (sess) await chrome.storage.session.remove(sessKey);
+    if (sess !== undefined) await chrome.storage.session.remove(sessKey);
     if (!(await showToast(tabId, "nothing to re-roll", null, { ttl: 1800 }))) {
       flashBadge(tabId, "?");
     }
@@ -495,10 +680,10 @@ async function reroll(tab) {
     // Immediate acknowledgement — this pill lives until the navigation wipes
     // it (success), it's replaced by the failure pill, or the long TTL covers
     // the slow AI-tier press.
-    void showToast(tabId, "re-rolling…", `w/${sess.slug} · `, {
+    showToast(tabId, "re-rolling…", `w/${sess.slug} · `, {
       pulse: true,
       ttl: 10000,
-    });
+    }).catch(ignoreFailure);
     const historyCandidates = await slugHistoryCandidates(
       sess.slug,
       sess.originalUrl,
@@ -522,13 +707,14 @@ async function reroll(tab) {
         flashBadge(tabId, "!");
       return;
     }
-    const { url, source, position } = await res.json();
+    const next = parseRerollResponse(await readJson(res));
+    if (next === undefined) throw new Error("Unexpected re-roll response.");
     // The result toast renders on the landed page, once the navigation
     // commits (see onCommitted).
-    sess.lastResult = { source, position };
+    sess.lastResult = { source: next.source, position: next.position };
     sess.expectedAt = Date.now();
     await chrome.storage.session.set({ [sessKey]: sess });
-    await chrome.tabs.update(tabId, { url });
+    await chrome.tabs.update(tabId, { url: next.url });
   } catch {
     if (!(await showToast(tabId, "re-roll failed", null)))
       flashBadge(tabId, "!");

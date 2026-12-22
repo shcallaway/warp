@@ -1,3 +1,5 @@
+import { isPresent } from "@warp/shared";
+
 import { config } from "./config";
 
 export const tailnetAppOrigin = config.TAILNET_APP_URL;
@@ -12,14 +14,16 @@ const extraAppOrigins = (config.EXTRA_APP_ORIGINS ?? "")
 export const appOrigins = [
   ...new Set([
     config.APP_URL,
-    ...(tailnetAppOrigin ? [tailnetAppOrigin] : []),
+    ...(isPresent(tailnetAppOrigin) ? [tailnetAppOrigin] : []),
     ...extraAppOrigins,
   ]),
 ];
 
 export type Origins = { appUrl: string; apiUrl: string };
 
-const tailnetApiHost = tailnetApiOrigin && new URL(tailnetApiOrigin).host;
+const tailnetApiHost = isPresent(tailnetApiOrigin)
+  ? new URL(tailnetApiOrigin).host
+  : undefined;
 
 /** True when the request reached the API through its tailnet node. */
 export function onTailnetApiHost(headers: Headers): boolean {
@@ -30,7 +34,9 @@ export function onTailnetApiHost(headers: Headers): boolean {
 
 /** The UI and API base URLs that belong to the host this request arrived on. */
 export function originsFor(headers: Headers): Origins {
-  return tailnetAppOrigin && tailnetApiOrigin && onTailnetApiHost(headers)
+  return isPresent(tailnetAppOrigin) &&
+    isPresent(tailnetApiOrigin) &&
+    onTailnetApiHost(headers)
     ? { appUrl: tailnetAppOrigin, apiUrl: tailnetApiOrigin }
     : { appUrl: config.APP_URL, apiUrl: config.API_URL };
 }

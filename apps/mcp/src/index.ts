@@ -7,7 +7,7 @@ import { createServer } from "./server";
 const apiUrl = process.env.WARP_API_URL ?? "http://localhost:3001";
 const token = process.env.WARP_TOKEN;
 
-if (!token) {
+if (token === undefined || token === "") {
   console.error(
     "WARP_TOKEN is required — create one under API tokens on your warp instance",
   );

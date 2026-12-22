@@ -1,3 +1,4 @@
+import { isPresent } from "@warp/shared";
 import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -34,7 +35,7 @@ async function verifiedClaims(
   clientId: string,
   jwks: ReturnType<typeof createRemoteJWKSet>,
 ): Promise<Record<string, unknown> | null> {
-  if (!idToken) return null;
+  if (!isPresent(idToken)) return null;
   try {
     const { payload } = await jwtVerify(idToken, jwks, {
       issuer,
@@ -82,7 +83,12 @@ export function oidcPlugin() {
     OIDC_CLIENT_ID: clientId,
     OIDC_CLIENT_SECRET: clientSecret,
   } = config;
-  if (!issuer || !jwksUrl || !clientId || !clientSecret)
+  if (
+    !isPresent(issuer) ||
+    !isPresent(jwksUrl) ||
+    !isPresent(clientId) ||
+    !isPresent(clientSecret)
+  )
     throw new Error("Incomplete OIDC settings");
   const jwks = createRemoteJWKSet(new URL(jwksUrl));
   return genericOAuth({

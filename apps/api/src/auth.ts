@@ -1,8 +1,10 @@
+import { isPresent } from "@warp/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { magicLink, organization } from "better-auth/plugins";
 import { Resend } from "resend";
+import { z } from "zod";
 
 import { config, oidcEnabled } from "./config";
 import { db } from "./db/client";
@@ -15,8 +17,12 @@ import {
   tailnetAppOrigin,
 } from "./tailnet";
 
-const resend = config.RESEND_API_KEY ? new Resend(config.RESEND_API_KEY) : null;
-if (resend && !config.EMAIL_FROM)
+const signInBodySchema = z.object({ email: z.string() });
+
+const resend = isPresent(config.RESEND_API_KEY)
+  ? new Resend(config.RESEND_API_KEY)
+  : null;
+if (resend !== null && !isPresent(config.EMAIL_FROM))
   throw new Error("EMAIL_FROM is required with Resend");
 if (
   config.LOCAL_EMAIL_LOG &&
@@ -29,7 +35,7 @@ if (
 }
 
 async function sendEmail(to: string, subject: string, text: string) {
-  if (resend && config.EMAIL_FROM) {
+  if (resend !== null && isPresent(config.EMAIL_FROM)) {
     const { error } = await resend.emails.send({
       from: config.EMAIL_FROM,
       to,
@@ -65,7 +71,7 @@ function createAuth(host: AuthHost) {
       ...appOrigins,
       host.apiUrl,
       config.API_URL,
-      ...(tailnetApiOrigin ? [tailnetApiOrigin] : []),
+      ...(isPresent(tailnetApiOrigin) ? [tailnetApiOrigin] : []),
     ],
     session: {
       // Signed cookie cache keeps the redirect hot path off the database.
@@ -73,7 +79,7 @@ function createAuth(host: AuthHost) {
     },
     advanced: {
       useSecureCookies: host.apiUrl.startsWith("https"),
-      ...(host.cookieDomain
+      ...(isPresent(host.cookieDomain)
         ? {
             crossSubDomainCookies: {
               enabled: true,
@@ -91,11 +97,12 @@ function createAuth(host: AuthHost) {
     },
     hooks: {
       before: createAuthMiddleware((ctx) => {
+        const signIn = signInBodySchema.safeParse(ctx.body);
         if (
           ctx.path === "/sign-in/magic-link" &&
-          typeof ctx.body?.email === "string" &&
+          signIn.success &&
           oidcEnabled &&
-          oidcOnlyEmail(ctx.body.email)
+          oidcOnlyEmail(signIn.data.email)
         )
           return Promise.reject(
             new APIError("FORBIDDEN", {
@@ -149,7 +156,7 @@ const auth = createAuth({
   cookieDomain: config.COOKIE_DOMAIN,
 });
 const tailnetAuth =
-  tailnetApiOrigin && tailnetAppOrigin
+  isPresent(tailnetApiOrigin) && isPresent(tailnetAppOrigin)
     ? createAuth({ apiUrl: tailnetApiOrigin, appUrl: tailnetAppOrigin })
     : undefined;
 

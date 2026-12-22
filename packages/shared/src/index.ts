@@ -8,6 +8,11 @@ import {
 
 export * from "./constants";
 
+/** True for a string that is neither null, undefined nor empty. */
+export function isPresent(value: string | null | undefined): value is string {
+  return value !== null && value !== undefined && value !== "";
+}
+
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-_]*$/;
 
 export function normalizeSlug(raw: string): string {

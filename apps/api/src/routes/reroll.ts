@@ -1,4 +1,4 @@
-import { rerollRequestSchema } from "@warp/shared";
+import { rerollRequestSchema, isPresent } from "@warp/shared";
 import { and, count, eq, gte, isNotNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
 
@@ -87,8 +87,8 @@ export function rerollRoutes(api: Hono<Env>) {
       [
         config.APP_URL,
         config.API_URL,
-        ...(tailnetAppOrigin ? [tailnetAppOrigin] : []),
-        ...(tailnetApiOrigin ? [tailnetApiOrigin] : []),
+        ...(isPresent(tailnetAppOrigin) ? [tailnetAppOrigin] : []),
+        ...(isPresent(tailnetApiOrigin) ? [tailnetApiOrigin] : []),
       ].map((u) => new URL(u).hostname),
     );
     const historyUrls = historyCandidates
@@ -121,7 +121,7 @@ export function rerollRoutes(api: Hono<Env>) {
         .select()
         .from(userSettings)
         .where(eq(userSettings.userId, userId));
-      if (settings?.anthropicKeyEncrypted) {
+      if (isPresent(settings?.anthropicKeyEncrypted)) {
         const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
         const [aiToday] = await db
           .select({ n: count() })
