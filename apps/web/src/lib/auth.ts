@@ -3,6 +3,7 @@ import {
   organizationClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+
 import { API_URL } from "./api";
 
 export const authClient = createAuthClient({
@@ -10,4 +11,4 @@ export const authClient = createAuthClient({
   plugins: [magicLinkClient(), organizationClient()],
 });
 
-export const { useSession, signOut, useListOrganizations } = authClient;
+export const { useSession, useListOrganizations } = authClient;

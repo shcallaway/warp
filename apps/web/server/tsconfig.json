@@ -1,0 +1,9 @@
+{
+  "extends": "@shcallaway/lint/tsconfig/bun.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "serve.ts"
+  ]
+}

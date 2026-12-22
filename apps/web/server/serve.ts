@@ -1,7 +1,7 @@
 // Serve the built SPA with a health endpoint and immutable hashed assets.
 import { join, normalize, sep } from "node:path";
 
-const root = join(import.meta.dir, process.env.DIST_DIR ?? "dist");
+const root = join(import.meta.dir, "..", process.env.DIST_DIR ?? "dist");
 const port = Number(process.env.PORT ?? 8080);
 const apiProxy = process.env.LOCAL_API_PROXY;
 if (apiProxy && apiProxy !== "http://127.0.0.1:3001") {
@@ -32,7 +32,7 @@ Bun.serve({
       const upstream = new URL(apiProxy);
       upstream.pathname = url.pathname;
       upstream.search = url.search;
-      return fetch(new Request(upstream, request), { redirect: "manual" });
+      return fetch(new Request(upstream.href, request), { redirect: "manual" });
     }
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("method not allowed", { status: 405 });
@@ -43,9 +43,9 @@ Bun.serve({
     const filePath = join(root, requested);
     if (filePath !== root && !filePath.startsWith(root + sep))
       return new Response("not found", { status: 404 });
-    const hashed =
-      requested.startsWith(`${sep}assets${sep}`) ||
-      requested.startsWith("/assets/");
+    const hashed = [`${sep}assets${sep}`, "/assets/"].some((prefix) =>
+      requested.startsWith(prefix),
+    );
     if (requested !== "/" && requested !== sep) {
       const asset = await serveFile(filePath, {
         "cache-control": hashed

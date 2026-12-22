@@ -1,9 +1,10 @@
 import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+
 import { config } from "./config";
 
 /** Gmail ignores dots and +tags; other domains compare case-insensitively. */
-export function canonicalEmail(email: string): string {
+function canonicalEmail(email: string): string {
   const normalized = email.trim().toLowerCase();
   const at = normalized.lastIndexOf("@");
   if (at < 0) return normalized;
@@ -40,7 +41,7 @@ async function verifiedClaims(
       audience: clientId,
       requiredClaims: ["exp", "sub"],
     });
-    return payload as Record<string, unknown>;
+    return payload;
   } catch (err) {
     console.error(
       "OIDC id_token verification failed",

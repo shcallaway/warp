@@ -1,4 +1,5 @@
 import { targetUrlSchema } from "@warp/shared";
+
 import { AnthropicAuthError } from "./naming";
 
 // AI tier of the re-roll cycle (docs/reroll.md): guess the user's true
@@ -39,9 +40,11 @@ export interface GuessInput {
   userLinkUrls: string[];
 }
 
+function list(urls: string[]): string {
+  return urls.length ? urls.map((u) => `- ${u}`).join("\n") : "(none)";
+}
+
 function buildPrompt(input: GuessInput): string {
-  const list = (urls: string[]) =>
-    urls.length ? urls.map((u) => `- ${u}`).join("\n") : "(none)";
   return [
     "A user of a go-links tool typed a short slug expecting to land on a",
     "specific page, but the link pointed somewhere else. They are pressing",

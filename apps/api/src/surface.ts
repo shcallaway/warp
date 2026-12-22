@@ -1,12 +1,15 @@
 import { createMiddleware } from "hono/factory";
+
 import { config } from "./config";
 
+function list(value?: string) {
+  return (value ?? "")
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 export function blockSurface() {
-  const list = (value?: string) =>
-    (value ?? "")
-      .split(",")
-      .map((part) => part.trim().toLowerCase())
-      .filter(Boolean);
   const hosts = list(config.BLOCKED_HOSTS);
   const paths = list(config.BLOCKED_PATHS);
   if (

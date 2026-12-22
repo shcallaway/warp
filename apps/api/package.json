@@ -7,7 +7,6 @@
     "start": "bun src/index.ts",
     "generate": "drizzle-kit generate",
     "migrate": "bun src/db/migrate.ts",
-    "typecheck": "tsc --noEmit",
     "build": "bun build --target bun src/index.ts --outdir dist"
   },
   "dependencies": {
@@ -27,7 +26,6 @@
   "devDependencies": {
     "@types/bun": "^1.2.0",
     "@types/pg": "^8.11.0",
-    "drizzle-kit": "^0.31.10",
-    "typescript": "^5.9.0"
+    "drizzle-kit": "^0.31.10"
   }
 }
