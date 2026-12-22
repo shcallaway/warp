@@ -62,21 +62,23 @@ export const updateLinkSchema = z
 export type CreateLinkInput = z.infer<typeof createLinkSchema>;
 export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;
 
-export interface Link {
-  id: string;
-  slug: string;
-  url: string;
-  description: string | null;
-  origin: "user" | "auto";
+export const linkSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  url: z.string(),
+  description: z.string().nullable(),
+  origin: z.enum(["user", "auto"]),
   /** Owning org, or null for a personal link. */
-  org: { id: string; name: string } | null;
+  org: z.object({ id: z.string(), name: z.string() }).nullable(),
   /** Attribution on org links; null on personal links. */
-  createdBy: { id: string; name: string } | null;
-  hits: number;
-  lastUsedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+  createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  hits: z.number(),
+  lastUsedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type Link = z.infer<typeof linkSchema>;
 
 // --- Auto-links ---
 
@@ -93,14 +95,16 @@ export const updateSettingsSchema = z
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
 
-export interface Settings {
-  autoLinksEnabled: boolean;
-  maxAutoLinks: number;
-  hasAnthropicKey: boolean;
-  anthropicKeyLast4: string | null;
-  anthropicKeyInvalid: boolean;
-  lastAutoRunAt: string | null;
-}
+export const settingsSchema = z.object({
+  autoLinksEnabled: z.boolean(),
+  maxAutoLinks: z.number(),
+  hasAnthropicKey: z.boolean(),
+  anthropicKeyLast4: z.string().nullable(),
+  anthropicKeyInvalid: z.boolean(),
+  lastAutoRunAt: z.string().nullable(),
+});
+
+export type Settings = z.infer<typeof settingsSchema>;
 
 export interface LinkSuggestion {
   id: string;

@@ -25,10 +25,11 @@ import {
   SiteShell,
 } from "@shcallaway/gui";
 import { Link2, Settings as SettingsIcon } from "@shcallaway/gui/icons";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useState } from "react";
+import { z } from "zod";
 
 import { AutoLinkSettings } from "./AutoLinkSettings";
-import { api, API_URL } from "./lib/api";
+import { api, API_URL, send } from "./lib/api";
 import { authClient, useListOrganizations, useSession } from "./lib/auth";
 import { LinkList } from "./LinkList";
 
@@ -56,8 +57,22 @@ function callbackUrl() {
     : location.origin;
 }
 
+const configSchema = z.object({
+  oidc: z.object({ id: z.string(), label: z.string() }).nullable(),
+  allowSignups: z.boolean(),
+});
+const tokensSchema = z.object({
+  tokens: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+const createdTokenSchema = z.object({ token: z.string() });
+
 function field(form: FormData, name: string) {
-  return String(form.get(name) ?? "").trim();
+  const value = form.get(name);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : "Request failed";
 }
 
 function useAction() {
@@ -79,16 +94,13 @@ function useAction() {
 
 function SignIn() {
   const action = useAction();
-  const [config, setConfig] = useState<{
-    oidc: { id: string; label: string } | null;
-    allowSignups: boolean;
-  }>();
+  const [config, setConfig] = useState<z.infer<typeof configSchema>>();
   const oidc = config?.oidc;
   const signupsClosed = config?.allowSignups === false;
   useEffect(() => {
-    void api<NonNullable<typeof config>>("/api/config")
+    void api("/api/config", configSchema)
       .then(setConfig)
-      .catch(() => {});
+      .catch(() => setConfig(undefined));
   }, []);
   return (
     <AuthScreen title="Sign in" cardClassName="space-y-4">
@@ -109,7 +121,7 @@ function SignIn() {
             onClick={() =>
               void action.run(async () => {
                 const { error } = await authClient.signIn.social({
-                  provider: oidc.id as "google",
+                  provider: oidc.id,
                   callbackURL: callbackUrl(),
                   errorCallbackURL: `${location.origin}/login`,
                 });
@@ -196,16 +208,15 @@ function Settings() {
   const orgAction = useAction();
 
   const refreshTokens = useCallback(async () => {
-    setTokens(
-      (await api<{ tokens: { id: string; name: string }[] }>("/api/tokens"))
-        .tokens,
-    );
+    setTokens((await api("/api/tokens", tokensSchema)).tokens);
   }, []);
   useEffect(() => {
-    void refreshTokens().catch((err: Error) => setLoadError(err.message));
+    void refreshTokens().catch((err: unknown) =>
+      setLoadError(errorMessage(err)),
+    );
   }, [refreshTokens]);
 
-  function createOrg(event: FormEvent<HTMLFormElement>) {
+  function createOrg(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const element = event.currentTarget;
@@ -237,7 +248,7 @@ function Settings() {
               const form = new FormData(event.currentTarget);
               const element = event.currentTarget;
               void tokenAction.run(async () => {
-                const result = await api<{ token: string }>("/api/tokens", {
+                const result = await api("/api/tokens", createdTokenSchema, {
                   method: "POST",
                   body: JSON.stringify({ name: field(form, "name") }),
                 });
@@ -374,7 +385,7 @@ function Settings() {
           setRevoking(null);
           if (!target) return;
           void tokenAction.run(async () => {
-            await api(`/api/tokens/${target.id}`, { method: "DELETE" });
+            await send(`/api/tokens/${target.id}`, { method: "DELETE" });
             setToken("");
             await refreshTokens();
           });
@@ -476,8 +487,8 @@ function Signed({
         },
       ]}
       user={{
-        name: session.user.name ?? undefined,
-        email: session.user.email ?? undefined,
+        ...(session.user.name ? { name: session.user.name } : {}),
+        ...(session.user.email ? { email: session.user.email } : {}),
         onSignOut: () =>
           void action.run(async () => {
             const { error: signOutError } = await authClient.signOut();
@@ -490,15 +501,21 @@ function Signed({
       {action.status && (
         <ActionMessage tone="error">{action.status}</ActionMessage>
       )}
-      {inviteId ? (
-        <Invitation id={inviteId} />
-      ) : path === "/settings" ? (
-        <Settings />
-      ) : (
-        <Links />
-      )}
+      <PageContent invitation={inviteId} path={path} />
     </AppShell>
   );
+}
+
+function PageContent({
+  invitation,
+  path,
+}: {
+  invitation: string | undefined;
+  path: string;
+}) {
+  if (invitation) return <Invitation id={invitation} />;
+  if (path === "/settings") return <Settings />;
+  return <Links />;
 }
 
 function Links() {
@@ -510,12 +527,7 @@ export function App() {
   const { data: session, isPending, error } = useSession();
   if (location.pathname === "/extension") return <ExtensionGuide />;
   if (isPending) return <LoadingState />;
-  if (error)
-    return (
-      <ActionMessage tone="error">
-        {error.message ?? "Could not load session"}
-      </ActionMessage>
-    );
+  if (error) return <ActionMessage tone="error">{error.message}</ActionMessage>;
   if (!session) return <SignIn />;
   return <Signed session={session} />;
 }

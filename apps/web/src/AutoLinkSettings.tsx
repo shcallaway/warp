@@ -8,17 +8,51 @@ import {
   ActionMessage,
   SettingsSection,
 } from "@shcallaway/gui";
-import type { Settings, UpdateSettingsInput } from "@warp/shared";
+import {
+  type Settings,
+  settingsSchema,
+  type UpdateSettingsInput,
+} from "@warp/shared";
 import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
 import { api } from "./lib/api";
 
-type ExtensionStatus = {
-  historyPermission: boolean;
-  pageFeedbackPermission: boolean;
-  lastCheckAt: number | null;
-  lastCreated: number;
-};
+const extensionStatusSchema = z.object({
+  historyPermission: z.boolean(),
+  pageFeedbackPermission: z.boolean(),
+  lastCheckAt: z.number().nullable(),
+  lastCreated: z.number(),
+});
+
+type ExtensionStatus = z.infer<typeof extensionStatusSchema>;
+
+const extensionMessageSchema = z.object({
+  type: z.literal("warp:extension-status"),
+  status: extensionStatusSchema.nullish(),
+  result: z
+    .object({
+      skipped: z.string().nullish(),
+      created: z.number().nullish(),
+    })
+    .nullish(),
+  requestId: z.string().nullish(),
+  error: z.string().nullish(),
+});
+
+type ScanResult = z.infer<typeof extensionMessageSchema>["result"];
+
+function scanSummary(error: string | null | undefined, result: ScanResult) {
+  if (error) return error;
+  if (result?.skipped) {
+    const reason =
+      result.skipped === "disabled"
+        ? "enable auto-links and add a key first"
+        : "check your connection and permissions";
+    return `Scan did not run: ${reason}.`;
+  }
+  return `Scan complete. ${result?.created ?? 0} links created.`;
+}
 
 function ExtensionScan() {
   const [extension, setExtension] = useState<ExtensionStatus | null>(null);
@@ -28,24 +62,16 @@ function ExtensionScan() {
   const timeout = useRef<number | undefined>(undefined);
   useEffect(() => {
     const handle = (event: MessageEvent) => {
-      if (
-        event.source !== window ||
-        event.origin !== location.origin ||
-        event.data?.type !== "warp:extension-status"
-      )
-        return;
-      const { status, result, requestId, error } = event.data;
+      if (event.source !== window || event.origin !== location.origin) return;
+      const message = extensionMessageSchema.safeParse(event.data);
+      if (!message.success) return;
+      const { status, result, requestId, error } = message.data;
       if (status) setExtension(status);
       if (!requestId || requestId !== request.current) return;
       window.clearTimeout(timeout.current);
       request.current = null;
       setPending(false);
-      setScan(
-        error ||
-          (result?.skipped
-            ? `Scan did not run: ${result.skipped === "disabled" ? "enable auto-links and add a key first" : "check your connection and permissions"}.`
-            : `Scan complete. ${result?.created ?? 0} links created.`),
-      );
+      setScan(scanSummary(error, result));
     };
     window.addEventListener("message", handle);
     window.postMessage({ type: "warp:web-status-request" }, location.origin);
@@ -129,12 +155,13 @@ export function AutoLinkSettings() {
 
   useEffect(() => {
     let active = true;
-    void api<Settings>("/api/settings")
+    void api("/api/settings", settingsSchema)
       .then((value) => {
         if (active) setSettings(value);
       })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
+      .catch((err: unknown) => {
+        if (active)
+          setError(err instanceof Error ? err.message : "Request failed");
       });
     return () => {
       active = false;
@@ -146,7 +173,7 @@ export function AutoLinkSettings() {
     setError("");
     setNotice("");
     try {
-      const next = await api<Settings>("/api/settings", {
+      const next = await api("/api/settings", settingsSchema, {
         method: "PUT",
         body: JSON.stringify(body),
       });
@@ -208,8 +235,12 @@ export function AutoLinkSettings() {
                 onChange={(event) => setKey(event.target.value)}
               />
             </Field>
-            <label className="flex items-center gap-2 p-2">
+            <label
+              htmlFor="auto-links-enabled"
+              className="flex items-center gap-2 p-2"
+            >
               <Checkbox
+                id="auto-links-enabled"
                 name="enabled"
                 defaultChecked={settings.autoLinksEnabled}
                 disabled={!settings.hasAnthropicKey && !key.trim()}

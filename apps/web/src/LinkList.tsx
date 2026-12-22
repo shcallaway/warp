@@ -18,11 +18,15 @@ import {
   TabsList,
   TabsTrigger,
 } from "@shcallaway/gui";
-import type { Link } from "@warp/shared";
+import { type Link, linkSchema } from "@warp/shared";
 import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
-import { api, API_URL } from "./lib/api";
+import { api, API_URL, send } from "./lib/api";
+
+const linksSchema = z.object({ links: z.array(linkSchema) });
+const linkResponseSchema = z.object({ link: linkSchema });
 
 type Org = { id: string; name: string };
 type Scope = "personal" | "team";
@@ -35,6 +39,138 @@ const exactDate = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 const numberFormat = new Intl.NumberFormat();
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : "Request failed";
+}
+
+function formText(fields: FormData, name: string): string {
+  const value = fields.get(name);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function newLinkEditor(slug: string | null, url: string | null): Editor {
+  return url === null ? { slug: slug ?? "" } : { slug: slug ?? "", url };
+}
+
+function lastUsed(link: Link): number {
+  return link.lastUsedAt ? Date.parse(link.lastUsedAt) : 0;
+}
+
+function sortMetric(sort: Sort, a: Link, b: Link): number {
+  if (sort === "hits") return b.hits - a.hits;
+  if (sort === "recent") return lastUsed(b) - lastUsed(a);
+  return 0;
+}
+
+function listStatus(state: {
+  loaded: boolean;
+  hasError: boolean;
+  visibleCount: number;
+  filtered: boolean;
+}) {
+  if (!state.loaded) return state.hasError ? "error" : "loading";
+  if (state.visibleCount > 0) return "ready";
+  return state.filtered ? "no-results" : "empty";
+}
+
+function dialogTitle(deleting: boolean, editing: boolean): string {
+  if (deleting) return "Delete link?";
+  return editing ? "Edit link" : "New link";
+}
+
+function LinksTable({
+  links,
+  scope,
+  onEdit,
+}: {
+  links: Link[];
+  scope: Scope;
+  onEdit: (link: Link, control: HTMLElement) => void;
+}) {
+  return (
+    <Table
+      className="table-fixed"
+      aria-label={scope === "team" ? "Team links" : "Personal links"}
+    >
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Shortcut</TableHead>
+          <TableHead scope="col" numeric className="w-14 sm:w-20">
+            Hits
+          </TableHead>
+          <TableHead scope="col" className="w-24 sm:w-36">
+            Last used
+          </TableHead>
+          <TableHead scope="col" className="w-16 text-right">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {links.map((link) => (
+          <TableRow key={link.id}>
+            <TableCell className="whitespace-normal">
+              <a
+                className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+                title={`w/${link.slug}`}
+                href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
+              >
+                w/{link.slug}
+              </a>
+              {link.org && (
+                <span
+                  className="block truncate text-ui text-muted-foreground"
+                  title={link.org.name}
+                >
+                  {link.org.name}
+                </span>
+              )}
+              <span
+                className="block truncate text-ui text-muted-foreground"
+                title={link.url}
+              >
+                {link.url}
+              </span>
+              {link.description && (
+                <span
+                  className="block truncate text-ui text-muted-foreground"
+                  title={link.description}
+                >
+                  {link.description}
+                </span>
+              )}
+            </TableCell>
+            <TableCell numeric>{numberFormat.format(link.hits)}</TableCell>
+            <TableCell className="whitespace-normal text-ui text-muted-foreground">
+              {link.lastUsedAt ? (
+                <time
+                  dateTime={link.lastUsedAt}
+                  title={exactDate.format(new Date(link.lastUsedAt))}
+                >
+                  {dateFormat.format(new Date(link.lastUsedAt))}
+                </time>
+              ) : (
+                "Never"
+              )}
+            </TableCell>
+            <TableCell className="text-right">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
+                onClick={(event) => onEdit(link, event.currentTarget)}
+              >
+                Edit
+              </Button>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
 
 export function LinkList({ orgs }: { orgs: Org[] }) {
   const [links, setLinks] = useState<Link[] | null>(null);
@@ -64,24 +200,21 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
 
   useEffect(() => {
     let active = true;
-    void api<{ links: Link[] }>("/api/links")
-      .then(({ links }) => {
+    void api("/api/links", linksSchema)
+      .then(({ links: loaded }) => {
         if (!active) return;
-        setLinks(links);
+        setLinks(loaded);
         if (request.edit) {
           const link =
-            links.find((item) => item.id === request.edit) ??
-            links.find((item) => item.slug === request.edit);
+            loaded.find((item) => item.id === request.edit) ??
+            loaded.find((item) => item.slug === request.edit);
           if (!link) setError("That link could not be found.");
           else {
             setScope(link.org ? "team" : "personal");
             setEditor({ link });
           }
         } else if (request.create)
-          setEditor({
-            slug: request.slug ?? "",
-            url: request.url ?? undefined,
-          });
+          setEditor(newLinkEditor(request.slug, request.url));
         if (request.create || request.edit) {
           const url = new URL(location.href);
           url.pathname = "/";
@@ -91,8 +224,8 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           history.replaceState(history.state, "", url);
         }
       })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
+      .catch((err: unknown) => {
+        if (active) setError(errorMessage(err));
       });
     return () => {
       active = false;
@@ -108,16 +241,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
         value?.toLowerCase().includes(needle),
       ),
     )
-    .sort((a, b) => {
-      const byMetric =
-        sort === "hits"
-          ? b.hits - a.hits
-          : sort === "recent"
-            ? (b.lastUsedAt ? Date.parse(b.lastUsedAt) : 0) -
-              (a.lastUsedAt ? Date.parse(a.lastUsedAt) : 0)
-            : 0;
+    .toSorted((a, b) => {
       return (
-        byMetric ||
+        sortMetric(sort, a, b) ||
         slugOrder.compare(a.slug, b.slug) ||
         slugOrder.compare(a.org?.name ?? "", b.org?.name ?? "")
       );
@@ -163,17 +289,12 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
             </TabsList>
           </Tabs>
         }
-        status={
-          !links
-            ? error
-              ? "error"
-              : "loading"
-            : !visible.length
-              ? needle && scoped.length
-                ? "no-results"
-                : "empty"
-              : "ready"
-        }
+        status={listStatus({
+          loaded: links !== null,
+          hasError: error !== "",
+          visibleCount: visible.length,
+          filtered: needle !== "" && scoped.length > 0,
+        })}
         error={error}
         onClearFilters={clearSearch}
         emptyState={
@@ -216,90 +337,11 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
         }
       >
         {links && visible.length > 0 && (
-          <Table
-            className="table-fixed"
-            aria-label={scope === "team" ? "Team links" : "Personal links"}
-          >
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Shortcut</TableHead>
-                <TableHead scope="col" numeric className="w-14 sm:w-20">
-                  Hits
-                </TableHead>
-                <TableHead scope="col" className="w-24 sm:w-36">
-                  Last used
-                </TableHead>
-                <TableHead scope="col" className="w-16 text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((link) => (
-                <TableRow key={link.id}>
-                  <TableCell className="whitespace-normal">
-                    <a
-                      className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-                      title={`w/${link.slug}`}
-                      href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
-                    >
-                      w/{link.slug}
-                    </a>
-                    {link.org && (
-                      <span
-                        className="block truncate text-ui text-muted-foreground"
-                        title={link.org.name}
-                      >
-                        {link.org.name}
-                      </span>
-                    )}
-                    <span
-                      className="block truncate text-ui text-muted-foreground"
-                      title={link.url}
-                    >
-                      {link.url}
-                    </span>
-                    {link.description && (
-                      <span
-                        className="block truncate text-ui text-muted-foreground"
-                        title={link.description}
-                      >
-                        {link.description}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell numeric>
-                    {numberFormat.format(link.hits)}
-                  </TableCell>
-                  <TableCell className="whitespace-normal text-ui text-muted-foreground">
-                    {link.lastUsedAt ? (
-                      <time
-                        dateTime={link.lastUsedAt}
-                        title={exactDate.format(new Date(link.lastUsedAt))}
-                      >
-                        {dateFormat.format(new Date(link.lastUsedAt))}
-                      </time>
-                    ) : (
-                      "Never"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                      onClick={(event) =>
-                        openEditor({ link }, event.currentTarget)
-                      }
-                    >
-                      Edit
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <LinksTable
+            links={visible}
+            scope={scope}
+            onEdit={(link, control) => openEditor({ link }, control)}
+          />
         )}
       </ListPage>
       {editor && (
@@ -366,10 +408,10 @@ function LinkEditor({
       setBusy(false);
     }
   }
-  function save(event: FormEvent<HTMLFormElement>) {
+  function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const read = (name: string) => String(fields.get(name) ?? "").trim();
+    const read = (name: string) => formText(fields, name);
     const body = {
       slug: read("slug"),
       url: read("url"),
@@ -377,11 +419,11 @@ function LinkEditor({
     };
     void run(async () => {
       const { link } = await (editing
-        ? api<{ link: Link }>(`/api/links/${editing.id}`, {
+        ? api(`/api/links/${editing.id}`, linkResponseSchema, {
             method: "PATCH",
             body: JSON.stringify(body),
           })
-        : api<{ link: Link }>("/api/links", {
+        : api("/api/links", linkResponseSchema, {
             method: "POST",
             body: JSON.stringify({
               ...body,
@@ -395,7 +437,7 @@ function LinkEditor({
   return (
     <Dialog
       open
-      title={deleting ? "Delete link?" : editing ? "Edit link" : "New link"}
+      title={dialogTitle(deleting, editing !== null)}
       dismissible={!busy}
       onClose={onClose}
       contentProps={{
@@ -435,7 +477,7 @@ function LinkEditor({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await api(`/api/links/${editing.id}`, { method: "DELETE" });
+                  await send(`/api/links/${editing.id}`, { method: "DELETE" });
                   onChange(null, editing.id);
                 })
               }

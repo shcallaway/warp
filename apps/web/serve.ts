@@ -32,7 +32,7 @@ Bun.serve({
       const upstream = new URL(apiProxy);
       upstream.pathname = url.pathname;
       upstream.search = url.search;
-      return fetch(new Request(upstream, request), { redirect: "manual" });
+      return fetch(new Request(upstream.href, request), { redirect: "manual" });
     }
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response("method not allowed", { status: 405 });

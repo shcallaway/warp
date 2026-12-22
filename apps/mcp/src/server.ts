@@ -56,7 +56,7 @@ export function createServer(opts: ServerOptions): McpServer {
           .describe("Optional keyword to filter operations; omit to list all"),
       },
     },
-    async ({ query }) => ({
+    ({ query }) => ({
       content: [
         { type: "text", text: JSON.stringify(opSummary(query), null, 2) },
       ],
