@@ -114,11 +114,11 @@ export function parseOrigin(value) {
   const url = new URL(value.trim());
   if (
     !/^https?:$/.test(url.protocol) ||
-    url.username ||
-    url.password ||
+    url.username !== "" ||
+    url.password !== "" ||
     url.pathname !== "/" ||
-    url.search ||
-    url.hash ||
+    url.search !== "" ||
+    url.hash !== "" ||
     ["w", "go"].includes(url.hostname)
   ) {
     throw new Error(

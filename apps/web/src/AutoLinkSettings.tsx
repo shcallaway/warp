@@ -155,7 +155,7 @@ export function AutoLinkSettings() {
 
   useEffect(() => {
     let active = true;
-    void api("/api/settings", settingsSchema)
+    api("/api/settings", settingsSchema)
       .then((value) => {
         if (active) setSettings(value);
       })
@@ -168,7 +168,7 @@ export function AutoLinkSettings() {
     };
   }, []);
 
-  async function save(body: UpdateSettingsInput) {
+  async function submit(body: UpdateSettingsInput) {
     setBusy(true);
     setError("");
     setNotice("");
@@ -190,6 +190,9 @@ export function AutoLinkSettings() {
       setBusy(false);
     }
   }
+  function save(body: UpdateSettingsInput) {
+    submit(body).catch(console.error);
+  }
 
   return (
     <SettingsSection title="Auto-links">
@@ -203,7 +206,7 @@ export function AutoLinkSettings() {
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
-              void save({
+              save({
                 autoLinksEnabled: data.has("enabled"),
                 maxAutoLinks: Number(data.get("limit")),
                 ...(key.trim() ? { anthropicApiKey: key.trim() } : {}),
@@ -291,7 +294,7 @@ export function AutoLinkSettings() {
           destructive
           onConfirm={() => {
             setRemoving(false);
-            void save({ removeAnthropicKey: true });
+            save({ removeAnthropicKey: true });
           }}
         />
         {error && <ActionMessage tone="error">{error}</ActionMessage>}

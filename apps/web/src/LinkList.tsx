@@ -200,7 +200,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
 
   useEffect(() => {
     let active = true;
-    void api("/api/links", linksSchema)
+    api("/api/links", linksSchema)
       .then(({ links: loaded }) => {
         if (!active) return;
         setLinks(loaded);
@@ -396,7 +396,7 @@ function LinkEditor({
     if (deleting) deleteButton.current?.focus();
   }, [deleting]);
 
-  async function run(task: () => Promise<void>) {
+  async function execute(task: () => Promise<void>) {
     setBusy(true);
     setError("");
     try {
@@ -408,6 +408,9 @@ function LinkEditor({
       setBusy(false);
     }
   }
+  function run(task: () => Promise<void>) {
+    execute(task).catch(console.error);
+  }
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -417,7 +420,7 @@ function LinkEditor({
       url: read("url"),
       description: read("description") || null,
     };
-    void run(async () => {
+    run(async () => {
       const { link } = await (editing
         ? api(`/api/links/${editing.id}`, linkResponseSchema, {
             method: "PATCH",
@@ -476,7 +479,7 @@ function LinkEditor({
               variant="destructive"
               disabled={busy}
               onClick={() =>
-                void run(async () => {
+                run(async () => {
                   await send(`/api/links/${editing.id}`, { method: "DELETE" });
                   onChange(null, editing.id);
                 })

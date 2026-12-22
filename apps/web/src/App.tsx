@@ -40,7 +40,7 @@ const inviteId = /^\/accept-invitation\/([A-Za-z0-9_-]+)$/.exec(
 
 function callbackUrl() {
   const next = params.get("next");
-  if (next) {
+  if (next !== null && next !== "") {
     try {
       const url = new URL(next, location.origin);
       if (
@@ -52,7 +52,7 @@ function callbackUrl() {
       // Fall back to the dashboard for malformed return URLs.
     }
   }
-  return inviteId
+  return inviteId !== undefined
     ? `${location.origin}/accept-invitation/${inviteId}`
     : location.origin;
 }
@@ -78,7 +78,7 @@ function errorMessage(err: unknown): string {
 function useAction() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  async function run(task: () => Promise<void>) {
+  async function execute(task: () => Promise<void>) {
     setBusy(true);
     setStatus("");
     try {
@@ -89,6 +89,9 @@ function useAction() {
       setBusy(false);
     }
   }
+  function run(task: () => Promise<void>) {
+    execute(task).catch(console.error);
+  }
   return { status, setStatus, busy, run };
 }
 
@@ -98,9 +101,11 @@ function SignIn() {
   const oidc = config?.oidc;
   const signupsClosed = config?.allowSignups === false;
   useEffect(() => {
-    void api("/api/config", configSchema)
+    api("/api/config", configSchema)
       .then(setConfig)
-      .catch(() => setConfig(undefined));
+      .catch(() => {
+        setConfig(undefined);
+      });
   }, []);
   return (
     <AuthScreen title="Sign in" cardClassName="space-y-4">
@@ -119,7 +124,7 @@ function SignIn() {
             className="w-full"
             disabled={action.busy}
             onClick={() =>
-              void action.run(async () => {
+              action.run(async () => {
                 const { error } = await authClient.signIn.social({
                   provider: oidc.id,
                   callbackURL: callbackUrl(),
@@ -140,7 +145,7 @@ function SignIn() {
         onSubmit={(event) => {
           event.preventDefault();
           const email = field(new FormData(event.currentTarget), "email");
-          void action.run(async () => {
+          action.run(async () => {
             const { error } = await authClient.signIn.magicLink({
               email,
               callbackURL: callbackUrl(),
@@ -177,7 +182,7 @@ function Invitation({ id }: { id: string }) {
         disabled={action.busy}
         type="button"
         onClick={() =>
-          void action.run(async () => {
+          action.run(async () => {
             const { error } = await authClient.organization.acceptInvitation({
               invitationId: id,
             });
@@ -211,16 +216,16 @@ function Settings() {
     setTokens((await api("/api/tokens", tokensSchema)).tokens);
   }, []);
   useEffect(() => {
-    void refreshTokens().catch((err: unknown) =>
-      setLoadError(errorMessage(err)),
-    );
+    refreshTokens().catch((err: unknown) => {
+      setLoadError(errorMessage(err));
+    });
   }, [refreshTokens]);
 
   function createOrg(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const element = event.currentTarget;
-    void orgAction.run(async () => {
+    orgAction.run(async () => {
       const { error } = await authClient.organization.create({
         name: field(form, "name"),
         slug: field(form, "slug"),
@@ -247,7 +252,7 @@ function Settings() {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
               const element = event.currentTarget;
-              void tokenAction.run(async () => {
+              tokenAction.run(async () => {
                 const result = await api("/api/tokens", createdTokenSchema, {
                   method: "POST",
                   body: JSON.stringify({ name: field(form, "name") }),
@@ -288,7 +293,9 @@ function Settings() {
                       size="sm"
                       type="button"
                       disabled={tokenAction.busy}
-                      onClick={() => setRevoking({ id, name })}
+                      onClick={() => {
+                        setRevoking({ id, name });
+                      }}
                     >
                       Revoke
                     </Button>
@@ -332,7 +339,7 @@ function Settings() {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
                 const element = event.currentTarget;
-                void orgAction.run(async () => {
+                orgAction.run(async () => {
                   const { error } = await authClient.organization.inviteMember({
                     organizationId: field(form, "orgId"),
                     email: field(form, "email"),
@@ -384,7 +391,7 @@ function Settings() {
           const target = revoking;
           setRevoking(null);
           if (!target) return;
-          void tokenAction.run(async () => {
+          tokenAction.run(async () => {
             await send(`/api/tokens/${target.id}`, { method: "DELETE" });
             setToken("");
             await refreshTokens();
@@ -454,7 +461,7 @@ function ExtensionGuide() {
 }
 
 function crumbs(path: string) {
-  if (inviteId) return [{ label: "Organization invitation" }];
+  if (inviteId !== undefined) return [{ label: "Organization invitation" }];
   return [{ label: path === "/settings" ? "Settings" : "Links" }];
 }
 
@@ -487,10 +494,10 @@ function Signed({
         },
       ]}
       user={{
-        ...(session.user.name ? { name: session.user.name } : {}),
-        ...(session.user.email ? { email: session.user.email } : {}),
+        ...((session.user.name ?? "") !== "" ? { name: session.user.name } : {}),
+        ...((session.user.email ?? "") !== "" ? { email: session.user.email } : {}),
         onSignOut: () =>
-          void action.run(async () => {
+          action.run(async () => {
             const { error: signOutError } = await authClient.signOut();
             if (signOutError)
               throw new Error(signOutError.message ?? "Could not sign out");
@@ -513,7 +520,7 @@ function PageContent({
   invitation: string | undefined;
   path: string;
 }) {
-  if (invitation) return <Invitation id={invitation} />;
+  if (invitation !== undefined) return <Invitation id={invitation} />;
   if (path === "/settings") return <Settings />;
   return <Links />;
 }
