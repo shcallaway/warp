@@ -1,0 +1,177 @@
+// Auto-links miner. Runs ~daily (and when the popup opens, throttled): reads
+// Chrome history locally, shortlists frequently visited pages, and POSTs the
+// candidates to the API, which names them with the user's Anthropic key and
+// creates origin='auto' links. Raw history never leaves the browser — only
+// the shortlist below. The server enforces its own filters, caps, and a 20h
+// rate limit, so this worker can afford to be dumb.
+
+import { apiFetch, getConfig, ignoreFailure } from "./config.js";
+
+export const aliases = new Set(["w", "go"]);
+
+const LOOKBACK_MS = 30 * 24 * 3600 * 1000;
+const MIN_VISITS = 10; // in the lookback window
+const MIN_DISTINCT_DAYS = 4;
+const MAX_CANDIDATES = 5;
+const ATTEMPT_THROTTLE_MS = 60 * 60 * 1000; // local politeness; server has 20h
+
+const TRACKING_PARAMS = /^(utm_|gclid$|fbclid$|ref$|si$|igsh)/;
+const JUNK_PATHS =
+  /\/(login|logout|signin|signup|sign-in|sign-up|oauth|callback|auth)(\/|$)/i;
+const SEARCH_PAGES =
+  /^https:\/\/(www\.)?(google\.[a-z.]+\/search|bing\.com\/search|duckduckgo\.com\/|kagi\.com\/search)/i;
+
+export function normalizeUrl(raw, { server, api }) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (
+    aliases.has(host) ||
+    host === "localhost" ||
+    [server, api].some((origin) => new URL(origin).hostname === host) ||
+    /^[\d.:]+$/.test(host)
+  )
+    return null;
+  if (JUNK_PATHS.test(url.pathname)) return null;
+  url.hash = "";
+  for (const param of [...url.searchParams.keys()]) {
+    if (TRACKING_PARAMS.test(param)) url.searchParams.delete(param);
+  }
+  const normalized = url.toString();
+  if (normalized.length > 2048 || SEARCH_PAGES.test(normalized)) return null;
+  return normalized;
+}
+
+let runInFlight = null;
+
+export function runOnce(force = false) {
+  if (runInFlight) return runInFlight;
+  runInFlight = run(force).finally(() => {
+    runInFlight = null;
+  });
+  return runInFlight;
+}
+
+async function run(force = false) {
+  const config = await getConfig();
+  if (!config.connected) return { skipped: "server-permission" };
+  const now = Date.now();
+  const { autoLinksLastAttempt } = await chrome.storage.local.get(
+    "autoLinksLastAttempt",
+  );
+  if (
+    !force &&
+    autoLinksLastAttempt &&
+    now - autoLinksLastAttempt < ATTEMPT_THROTTLE_MS
+  ) {
+    return { skipped: "local-throttle" };
+  }
+  const hasHistory = await chrome.permissions.contains({
+    permissions: ["history"],
+  });
+  if (!hasHistory) return { skipped: "history-permission" };
+  await chrome.storage.local.set({ autoLinksLastAttempt: now });
+
+  // Bail quietly unless the feature is on (401 = signed out — also quiet).
+  const settingsRes = await apiFetch("/api/settings", {}, config).catch(
+    () => null,
+  );
+  if (!settingsRes?.ok) return { skipped: "settings-unavailable" };
+  const settings = await settingsRes.json();
+  if (!settings.autoLinksEnabled || !settings.hasAnthropicKey) {
+    return { skipped: "disabled" };
+  }
+
+  const items = await chrome.history.search({
+    text: "",
+    startTime: now - LOOKBACK_MS,
+    maxResults: 10000,
+  });
+
+  // Merge history entries by normalized URL, keeping the freshest title.
+  const pages = new Map();
+  for (const item of items) {
+    const url = normalizeUrl(item.url ?? "", config);
+    if (!url) continue;
+    const page = pages.get(url) ?? {
+      url,
+      title: "",
+      rawUrls: [],
+      lastVisit: 0,
+    };
+    page.rawUrls.push(item.url);
+    if ((item.lastVisitTime ?? 0) >= page.lastVisit) {
+      page.lastVisit = item.lastVisitTime ?? 0;
+      page.title = item.title ?? page.title;
+    }
+    pages.set(url, page);
+  }
+
+  // chrome.history visitCount is all-time; compute windowed visits and
+  // distinct days via getVisits, but only for a rough top slice so we don't
+  // hammer the API with thousands of calls.
+  const top = [...pages.values()].slice(0, 200);
+  const candidates = [];
+  for (const page of top) {
+    let visits = [];
+    for (const raw of page.rawUrls) {
+      const v = await chrome.history.getVisits({ url: raw }).catch(() => []);
+      visits = visits.concat(v);
+    }
+    const recent = visits.filter(
+      (v) => (v.visitTime ?? 0) >= now - LOOKBACK_MS,
+    );
+    const days = new Set(
+      recent.map((v) => Math.floor((v.visitTime ?? 0) / 86400000)),
+    );
+    if (recent.length >= MIN_VISITS && days.size >= MIN_DISTINCT_DAYS) {
+      candidates.push({
+        url: page.url,
+        title: (page.title ?? "").slice(0, 300),
+        visitCount: recent.length,
+        distinctDays: days.size,
+      });
+    }
+  }
+  if (candidates.length === 0) {
+    await chrome.storage.local.set({
+      autoLinksLastResult: { checkedAt: now, created: 0 },
+    });
+    return { created: 0 };
+  }
+
+  candidates.sort((a, b) => b.visitCount - a.visitCount);
+  const res = await apiFetch(
+    "/api/auto-links/candidates",
+    {
+      method: "POST",
+      body: JSON.stringify({ candidates: candidates.slice(0, MAX_CANDIDATES) }),
+    },
+    config,
+  ).catch(() => null);
+  if (!res?.ok) {
+    await chrome.storage.local.set({
+      autoLinksLastResult: { checkedAt: now, created: 0 },
+    });
+    return { created: 0 };
+  }
+
+  const { created } = await res.json();
+  if (Array.isArray(created) && created.length > 0) {
+    // A subtle "something new" nudge; the popup clears it on open.
+    chrome.action
+      .setBadgeText({ text: String(created.length) })
+      .catch(ignoreFailure);
+    chrome.action.setBadgeBackgroundColor({ color: "#71717a" }).catch(ignoreFailure);
+  }
+  const createdCount = Array.isArray(created) ? created.length : 0;
+  await chrome.storage.local.set({
+    autoLinksLastResult: { checkedAt: now, created: createdCount },
+  });
+  return { created: createdCount };
+}

@@ -1,4 +1,4 @@
-import { apiFetch, getConfig } from "./config.js";
+import { apiFetch, getConfig, handle, ignoreFailure } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const config = await getConfig();
@@ -8,16 +8,19 @@ const scope = $("scope");
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const open = (url) => chrome.tabs.create({ url });
 const action = (id, fn) =>
-  $(id).addEventListener("click", async () => {
-    $(id).disabled = true;
-    try {
-      await fn();
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      $(id).disabled = false;
-    }
-  });
+  $(id).addEventListener(
+    "click",
+    handle(async () => {
+      $(id).disabled = true;
+      try {
+        await fn();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        $(id).disabled = false;
+      }
+    }),
+  );
 
 function render() {
   const q = $("query").value.trim().toLowerCase();
@@ -55,17 +58,18 @@ function render() {
       edit.textContent = "Edit";
       edit.className = "secondary";
       edit.setAttribute("aria-label", `Edit w/${link.slug}`);
-      edit.onclick = () =>
+      edit.addEventListener("click", () => {
         open(`${config.server}/?edit=${encodeURIComponent(link.id)}`).catch(
           (error) => {
             status.textContent = error.message;
           },
         );
+      });
       const remove = document.createElement("button");
       remove.textContent = "Delete";
       remove.className = "secondary";
       remove.setAttribute("aria-label", `Delete w/${link.slug}`);
-      remove.onclick = async () => {
+      remove.addEventListener("click", handle(async () => {
         if (remove.textContent === "Delete") {
           remove.textContent = "Confirm";
           remove.setAttribute(
@@ -94,7 +98,7 @@ function render() {
         } finally {
           remove.disabled = false;
         }
-      };
+      }));
       row.append(details, edit, remove);
       return row;
     }),
@@ -169,7 +173,7 @@ action("scan", async () => {
     : `Scan complete. ${result.created} links created.`;
   if (result.created) await load();
 });
-$("token-form").addEventListener("submit", async (event) => {
+$("token-form").addEventListener("submit", handle(async (event) => {
   event.preventDefault();
   const input = $("token");
   if (!input.value.trim().startsWith("warp_")) {
@@ -183,14 +187,14 @@ $("token-form").addEventListener("submit", async (event) => {
   await load();
   if (!$("token-form").hidden)
     status.textContent = "Warp did not accept that token.";
-});
+}));
 
 if (!config.connected)
   status.textContent = "Connect your Warp server in options.";
 else {
   for (const id of ["new", "dashboard", "scan"]) $(id).hidden = false;
-  void chrome.action.setBadgeText({ text: "" }).catch(() => {});
-  void chrome.runtime.sendMessage({ type: "auto-links-check" }).catch(() => {});
+  void chrome.action.setBadgeText({ text: "" }).catch(ignoreFailure);
+  void chrome.runtime.sendMessage({ type: "auto-links-check" }).catch(ignoreFailure);
   void load();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const key = `reroll:${tab?.id}`;

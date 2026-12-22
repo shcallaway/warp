@@ -1,5 +1,22 @@
 import { defaults } from "./defaults.js";
 
+/** Rejection handler for best-effort calls whose failure needs no handling. */
+export function ignoreFailure() {
+  return undefined;
+}
+
+/**
+ * Wraps an async event listener so a rejection is logged, never left unhandled.
+ * @template {Event} E
+ * @param {(event: E) => Promise<void>} listener
+ * @returns {(event: E) => void}
+ */
+export function handle(listener) {
+  return (event) => {
+    listener(event).catch(console.error);
+  };
+}
+
 export function parseOrigin(value) {
   const url = new URL(value.trim());
   if (

@@ -30,6 +30,8 @@ for (const name of [
   "manifest.json",
   "icons",
   "background.js",
+  "autolinks.js",
+  "toast.js",
   "bridge.js",
   "config.js",
   "options.html",

@@ -1,4 +1,4 @@
-import { getConfig, origins, parseOrigin } from "./config.js";
+import { getConfig, handle, origins, parseOrigin } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const server = $("server");
@@ -11,7 +11,7 @@ connection.textContent = initial.connected
   ? "Connected."
   : "Connect to allow Warp to reach this server.";
 
-$("connection").addEventListener("submit", async (event) => {
+$("connection").addEventListener("submit", handle(async (event) => {
   event.preventDefault();
   const button = event.submitter;
   button.disabled = true;
@@ -54,7 +54,7 @@ $("connection").addEventListener("submit", async (event) => {
   } finally {
     button.disabled = false;
   }
-});
+}));
 
 for (const [id, permission] of [
   ["history", { permissions: ["history"] }],
@@ -62,7 +62,7 @@ for (const [id, permission] of [
 ]) {
   const input = $(id);
   input.checked = await chrome.permissions.contains(permission);
-  input.addEventListener("change", async () => {
+  input.addEventListener("change", handle(async () => {
     try {
       if (input.checked) await chrome.permissions.request(permission);
       else await chrome.permissions.remove(permission);
@@ -74,7 +74,7 @@ for (const [id, permission] of [
       if (!(await getConfig()).connected)
         connection.textContent = "Connect again to restore server access.";
     }
-  });
+  }));
 }
 $("shortcuts").addEventListener("click", () =>
   chrome.tabs.create({ url: "chrome://extensions/shortcuts" }),
