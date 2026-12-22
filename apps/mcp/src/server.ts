@@ -44,14 +44,17 @@ export function createServer(opts: ServerOptions): McpServer {
     },
   };
 
-  server.tool(
+  server.registerTool(
     "search",
-    "Find available warp go-link operations. Returns operationIds with descriptions and input schemas for use with execute.",
     {
-      query: z
-        .string()
-        .optional()
-        .describe("Optional keyword to filter operations; omit to list all"),
+      description:
+        "Find available warp go-link operations. Returns operationIds with descriptions and input schemas for use with execute.",
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe("Optional keyword to filter operations; omit to list all"),
+      },
     },
     async ({ query }) => ({
       content: [
@@ -60,15 +63,18 @@ export function createServer(opts: ServerOptions): McpServer {
     }),
   );
 
-  server.tool(
+  server.registerTool(
     "execute",
-    "Execute a warp operation by operationId with an input object matching its schema (discover both via search).",
     {
-      operationId: z.string().describe("Operation to run, e.g. create_link"),
-      input: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe("Arguments matching the operation's inputSchema"),
+      description:
+        "Execute a warp operation by operationId with an input object matching its schema (discover both via search).",
+      inputSchema: {
+        operationId: z.string().describe("Operation to run, e.g. create_link"),
+        input: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("Arguments matching the operation's inputSchema"),
+      },
     },
     async ({ operationId, input }) => {
       const op = operations.find((o) => o.name === operationId);

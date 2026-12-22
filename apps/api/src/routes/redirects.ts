@@ -1,6 +1,6 @@
 import { normalizeSlug } from "@warp/shared";
 import { and, eq, isNotNull, like, or, sql } from "drizzle-orm";
-import type { Hono,Context } from "hono";
+import type { Hono, Context } from "hono";
 
 import { db } from "../db/client";
 import { links, member } from "../db/schema";
@@ -152,7 +152,7 @@ async function redirectHandler(c: Context<Env>) {
   db.update(links)
     .set({ hits: sql`${links.hits} + 1`, lastUsedAt: new Date() })
     .where(eq(links.id, link.id))
-    .catch((err) => console.error("hit count update failed", err));
+    .catch((err: unknown) => console.error("hit count update failed", err));
 
   // Tell the extension which link fired (it shows a toast and feeds the
   // re-roll session the resolved slug). Headers on the 302 cost nothing.

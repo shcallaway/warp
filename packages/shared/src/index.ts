@@ -20,7 +20,7 @@ export const slugSchema = z
   .max(MAX_SLUG_LENGTH)
   .transform(normalizeSlug)
   .refine((s) => SLUG_PATTERN.test(s), {
-    message: "slug must be letters, numbers, dashes, or underscores",
+    error: "slug must be letters, numbers, dashes, or underscores",
   });
 
 export const targetUrlSchema = z
@@ -38,7 +38,7 @@ export const targetUrlSchema = z
         return false;
       }
     },
-    { message: "must be a valid http(s) URL" },
+    { error: "must be a valid http(s) URL" },
   );
 
 export const createLinkSchema = z.object({
@@ -57,7 +57,7 @@ export const updateLinkSchema = z
     description: z.string().max(MAX_DESCRIPTION_LENGTH).nullable(),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, { message: "no fields to update" });
+  .refine((v) => Object.keys(v).length > 0, { error: "no fields to update" });
 
 export type CreateLinkInput = z.infer<typeof createLinkSchema>;
 export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;
@@ -89,7 +89,7 @@ export const updateSettingsSchema = z
     removeAnthropicKey: z.literal(true),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, { message: "no fields to update" });
+  .refine((v) => Object.keys(v).length > 0, { error: "no fields to update" });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
 
