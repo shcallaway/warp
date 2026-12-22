@@ -78,41 +78,11 @@ export function runOnce(force = false) {
 }
 
 /**
- * @param {boolean} force
- * @returns {Promise<AutoLinksResult>}
+ * Shortlists frequently visited pages from local history.
+ * @param {{ server: string, api: string }} config
+ * @param {number} now
  */
-async function run(force) {
-  const config = await getConfig();
-  if (!config.connected) return { skipped: "server-permission" };
-  const now = Date.now();
-  const lastAttempt = await readLocal("autoLinksLastAttempt");
-  if (
-    !force &&
-    typeof lastAttempt === "number" &&
-    now - lastAttempt < ATTEMPT_THROTTLE_MS
-  ) {
-    return { skipped: "local-throttle" };
-  }
-  const hasHistory = await chrome.permissions.contains({
-    permissions: ["history"],
-  });
-  if (!hasHistory) return { skipped: "history-permission" };
-  await chrome.storage.local.set({ autoLinksLastAttempt: now });
-
-  // Bail quietly unless the feature is on (401 = signed out — also quiet).
-  const settingsRes = await apiFetch("/api/settings", {}, config).catch(
-    () => null,
-  );
-  if (settingsRes?.ok !== true) return { skipped: "settings-unavailable" };
-  const settings = await readJson(settingsRes);
-  if (
-    !isRecord(settings) ||
-    settings.autoLinksEnabled !== true ||
-    settings.hasAnthropicKey !== true
-  ) {
-    return { skipped: "disabled" };
-  }
-
+async function collectCandidates(config, now) {
   const items = await chrome.history.search({
     text: "",
     startTime: now - LOOKBACK_MS,
@@ -169,6 +139,46 @@ async function run(force) {
       });
     }
   }
+  return candidates;
+}
+
+/**
+ * @param {boolean} force
+ * @returns {Promise<AutoLinksResult>}
+ */
+async function run(force) {
+  const config = await getConfig();
+  if (!config.connected) return { skipped: "server-permission" };
+  const now = Date.now();
+  const lastAttempt = await readLocal("autoLinksLastAttempt");
+  if (
+    !force &&
+    typeof lastAttempt === "number" &&
+    now - lastAttempt < ATTEMPT_THROTTLE_MS
+  ) {
+    return { skipped: "local-throttle" };
+  }
+  const hasHistory = await chrome.permissions.contains({
+    permissions: ["history"],
+  });
+  if (!hasHistory) return { skipped: "history-permission" };
+  await chrome.storage.local.set({ autoLinksLastAttempt: now });
+
+  // Bail quietly unless the feature is on (401 = signed out — also quiet).
+  const settingsRes = await apiFetch("/api/settings", {}, config).catch(
+    () => null,
+  );
+  if (settingsRes?.ok !== true) return { skipped: "settings-unavailable" };
+  const settings = await readJson(settingsRes);
+  if (
+    !isRecord(settings) ||
+    settings.autoLinksEnabled !== true ||
+    settings.hasAnthropicKey !== true
+  ) {
+    return { skipped: "disabled" };
+  }
+
+  const candidates = await collectCandidates(config, now);
   if (candidates.length === 0) {
     await chrome.storage.local.set({
       autoLinksLastResult: { checkedAt: now, created: 0 },

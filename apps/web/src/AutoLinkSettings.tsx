@@ -96,7 +96,7 @@ function ExtensionScan() {
         {extension.pageFeedbackPermission
           ? "Page feedback enabled."
           : "Page feedback not granted."}{" "}
-        {(extension.lastCheckAt ?? 0) > 0 &&
+        {typeof extension.lastCheckAt === "number" &&
           `Last scan: ${new Date(extension.lastCheckAt).toLocaleString()} (${extension.lastCreated} created).`}
       </p>
       <div className="flex flex-wrap items-center gap-2">

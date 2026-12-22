@@ -176,6 +176,16 @@ function LinkResults({
   );
 }
 
+function readRequest() {
+  const params = new URLSearchParams(location.search);
+  return {
+    edit: params.get("edit"),
+    slug: params.get("slug"),
+    url: params.get("url"),
+    create: location.pathname === "/new" || params.has("slug"),
+  };
+}
+
 export function LinkList({ orgs }: { orgs: Org[] }) {
   const [links, setLinks] = useState<Link[] | null>(null);
   const [error, setError] = useState("");
@@ -183,15 +193,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("slug");
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [request] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    return {
-      edit: params.get("edit"),
-      slug: params.get("slug"),
-      url: params.get("url"),
-      create: location.pathname === "/new" || params.has("slug"),
-    };
-  });
+  const [request] = useState(readRequest);
   const newButton = useRef<HTMLButtonElement>(null);
   const searchBar = useRef<HTMLDivElement>(null);
   const activeTab = useRef<HTMLButtonElement>(null);
