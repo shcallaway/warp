@@ -1,4 +1,5 @@
 import { targetUrlSchema } from "@warp/shared";
+import { z } from "zod";
 
 import { AnthropicAuthError } from "./naming";
 
@@ -9,6 +10,15 @@ import { AnthropicAuthError } from "./naming";
 const ANTHROPIC_API = "https://api.anthropic.com/v1";
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_GUESSES = 3;
+
+const anthropicResponseSchema = z.object({
+  content: z.array(
+    z.object({
+      type: z.string(),
+      input: z.object({ urls: z.unknown() }).optional(),
+    }),
+  ),
+});
 
 const GUESS_TOOL = {
   name: "guess_urls",
@@ -94,11 +104,10 @@ export async function guessUrls(
   });
   if (res.status === 401 || res.status === 403) throw new AnthropicAuthError();
   if (!res.ok) throw new Error(`anthropic /messages failed: ${res.status}`);
-  const body = (await res.json()) as {
-    content: Array<{ type: string; input?: { urls?: unknown } }>;
-  };
+  const body = anthropicResponseSchema.parse(await res.json());
   const toolUse = body.content.find((b) => b.type === "tool_use");
-  const raw = Array.isArray(toolUse?.input?.urls) ? toolUse.input.urls : [];
+  const urls = toolUse?.input?.urls;
+  const raw: unknown[] = Array.isArray(urls) ? urls : [];
 
   const rejected = new Set([input.originalUrl, ...input.rejectedUrls]);
   const guesses: string[] = [];

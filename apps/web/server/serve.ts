@@ -4,7 +4,11 @@ import { join, normalize, sep } from "node:path";
 const root = join(import.meta.dir, "..", process.env.DIST_DIR ?? "dist");
 const port = Number(process.env.PORT ?? 8080);
 const apiProxy = process.env.LOCAL_API_PROXY;
-if (apiProxy !== undefined && apiProxy !== ""  && apiProxy !== "http://127.0.0.1:3001") {
+if (
+  apiProxy !== undefined &&
+  apiProxy !== "" &&
+  apiProxy !== "http://127.0.0.1:3001"
+) {
   throw new Error("LOCAL_API_PROXY must point to the Compose loopback API");
 }
 
@@ -28,7 +32,11 @@ Bun.serve({
     if (url.pathname === "/healthz") return new Response("ok");
     // Compose puts both services on one browser origin. Preserve redirects and
     // Set-Cookie headers; following redirects here would drop the browser flow.
-    if (apiProxy !== undefined && apiProxy !== "" && /^\/(api|auth|mcp|w|health)(\/|$)/.test(url.pathname)) {
+    if (
+      apiProxy !== undefined &&
+      apiProxy !== "" &&
+      /^\/(api|auth|mcp|w|health)(\/|$)/.test(url.pathname)
+    ) {
       const upstream = new URL(apiProxy);
       upstream.pathname = url.pathname;
       upstream.search = url.search;

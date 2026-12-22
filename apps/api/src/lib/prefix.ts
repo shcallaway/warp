@@ -1,3 +1,4 @@
+import { isPresent } from "@warp/shared";
 /**
  * Escape LIKE wildcards in a slug and append "%" to form a prefix pattern.
  * Slugs may contain "_" (a LIKE wildcard); Postgres' default escape
@@ -27,7 +28,7 @@ export function resolvePrefixMatch<
   const pickBySlug = (slug: string): T | undefined => {
     const matches = candidates.filter((c) => c.slug === slug);
     return (
-      matches.find((c) => !c.orgId) ??
+      matches.find((c) => !isPresent(c.orgId)) ??
       matches.toSorted(
         (a, b) =>
           (a.memberSince?.getTime() ?? 0) - (b.memberSince?.getTime() ?? 0),

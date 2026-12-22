@@ -56,7 +56,9 @@ function parseLink(value) {
     hits: typeof value.hits === "number" ? value.hits : 0,
     lastUsedAt: optionalString(value.lastUsedAt),
     org:
-      isRecord(org) && typeof org.id === "string" && typeof org.name === "string"
+      isRecord(org) &&
+      typeof org.id === "string" &&
+      typeof org.name === "string"
         ? { id: org.id, name: org.name }
         : null,
   };
@@ -286,9 +288,7 @@ action("scan", async () => {
       ? result.skipped
       : undefined;
   const created =
-    isRecord(result) && typeof result.created === "number"
-      ? result.created
-      : 0;
+    isRecord(result) && typeof result.created === "number" ? result.created : 0;
   byId("scan-status", HTMLElement).textContent =
     skipped !== undefined
       ? (SCAN_MESSAGES.get(skipped) ?? "")

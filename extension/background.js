@@ -214,10 +214,7 @@ chrome.runtime.onMessage.addListener(
     const type = isRecord(msg) ? msg.type : undefined;
     if (typeof type !== "string" || !MESSAGE_TYPES.has(type)) return false;
     const force = isRecord(msg) && msg.force === true;
-    handleMessage(type, force, sender).then(
-      respond,
-      respondWithError(respond),
-    );
+    handleMessage(type, force, sender).then(respond, respondWithError(respond));
     return true;
   },
 );
@@ -506,10 +503,7 @@ async function handleNavigationCommitted(details) {
   const store = await readSession([pendKey, sessKey]);
 
   const pending = parsePending(store[pendKey]);
-  if (
-    pending?.api === api &&
-    Date.now() - pending.at < PENDING_TTL_MS
-  ) {
+  if (pending?.api === api && Date.now() - pending.at < PENDING_TTL_MS) {
     await chrome.storage.session.remove(pendKey);
     const resolved = lastResolved.get(details.tabId);
     lastResolved.delete(details.tabId);

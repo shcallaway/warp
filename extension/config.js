@@ -73,7 +73,11 @@ export async function readLocal(key) {
  * @returns {string | undefined} the error message a reply carries, if any
  */
 export function replyError(value) {
-  if (isRecord(value) && typeof value.error === "string" && value.error !== "") {
+  if (
+    isRecord(value) &&
+    typeof value.error === "string" &&
+    value.error !== ""
+  ) {
     return value.error;
   }
   return undefined;
@@ -208,7 +212,7 @@ export async function readJson(response) {
 export function byId(id, kind) {
   const element = document.getElementById(id);
   if (!(element instanceof kind)) {
-    throw new Error(`Missing #${id} element.`);
+    throw new TypeError(`Missing #${id} element.`);
   }
   return element;
 }

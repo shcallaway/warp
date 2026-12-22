@@ -140,7 +140,9 @@ export const links = pgTable(
     // 'user' | 'auto' — auto rows were created by the auto-links pipeline.
     // Editing an auto link adopts it (origin flips to 'user'); deleting one
     // writes an auto_link_exclusions row so it is never recreated.
-    origin: text("origin").notNull().default("user"),
+    origin: text("origin", { enum: ["user", "auto"] })
+      .notNull()
+      .default("user"),
     hits: integer("hits").notNull().default(0),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

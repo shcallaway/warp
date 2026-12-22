@@ -25,6 +25,7 @@ import {
   SiteShell,
 } from "@shcallaway/gui";
 import { Link2, Settings as SettingsIcon } from "@shcallaway/gui/icons";
+import { isPresent } from "@warp/shared";
 import { type SubmitEvent, useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 
@@ -123,7 +124,7 @@ function SignIn() {
             variant="outline"
             className="w-full"
             disabled={action.busy}
-            onClick={() =>
+            onClick={() => {
               action.run(async () => {
                 const { error } = await authClient.signIn.social({
                   provider: oidc.id,
@@ -132,8 +133,8 @@ function SignIn() {
                 });
                 if (error)
                   throw new Error(error.message ?? "SSO sign-in failed");
-              })
-            }
+              });
+            }}
           >
             {oidc.label}
           </Button>
@@ -181,7 +182,7 @@ function Invitation({ id }: { id: string }) {
       <Button
         disabled={action.busy}
         type="button"
-        onClick={() =>
+        onClick={() => {
           action.run(async () => {
             const { error } = await authClient.organization.acceptInvitation({
               invitationId: id,
@@ -191,8 +192,8 @@ function Invitation({ id }: { id: string }) {
                 error.message ?? "Could not accept the invitation",
               );
             location.assign("/");
-          })
-        }
+          });
+        }}
       >
         Accept invitation
       </Button>
@@ -494,14 +495,15 @@ function Signed({
         },
       ]}
       user={{
-        ...((session.user.name ?? "") !== "" ? { name: session.user.name } : {}),
-        ...((session.user.email ?? "") !== "" ? { email: session.user.email } : {}),
-        onSignOut: () =>
+        ...(isPresent(session.user.name) ? { name: session.user.name } : {}),
+        ...(isPresent(session.user.email) ? { email: session.user.email } : {}),
+        onSignOut: () => {
           action.run(async () => {
             const { error: signOutError } = await authClient.signOut();
             if (signOutError)
               throw new Error(signOutError.message ?? "Could not sign out");
-          }),
+          });
+        },
       }}
       breadcrumb={crumbs(path)}
     >

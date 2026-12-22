@@ -74,7 +74,7 @@ export function settingsRoutes(api: Hono<Env>) {
         ? Boolean(patch.anthropicKeyEncrypted)
         : Boolean(existing?.anthropicKeyEncrypted);
     if (
-      (patch.autoLinksEnabled ?? existing?.autoLinksEnabled) &&
+      (patch.autoLinksEnabled ?? existing?.autoLinksEnabled) === true &&
       !willHaveKey
     ) {
       return c.json({ error: "add an Anthropic API key first" }, 400);

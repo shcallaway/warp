@@ -1,11 +1,14 @@
 import { MAX_TOKEN_NAME_LENGTH } from "@warp/shared/constants";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
+import { z } from "zod";
 
 import { db } from "../db/client";
 import { pats } from "../db/schema";
 import type { Env } from "../http";
 import { generateToken, hashToken } from "../lib/pat";
+
+const tokenBodySchema = z.object({ name: z.string() });
 
 export function tokenRoutes(api: Hono<Env>) {
   api.get("/tokens", async (c) => {
@@ -29,9 +32,11 @@ export function tokenRoutes(api: Hono<Env>) {
   });
 
   api.post("/tokens", async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    if (!name || name.length > MAX_TOKEN_NAME_LENGTH) {
+    const body = tokenBodySchema.safeParse(
+      await c.req.json().catch(() => ({})),
+    );
+    const name = body.success ? body.data.name.trim() : "";
+    if (name === "" || name.length > MAX_TOKEN_NAME_LENGTH) {
       return c.json(
         { error: `name is required (max ${MAX_TOKEN_NAME_LENGTH} chars)` },
         400,

@@ -18,7 +18,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@shcallaway/gui";
-import { type Link, linkSchema } from "@warp/shared";
+import { isPresent, type Link, linkSchema } from "@warp/shared";
 import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -29,8 +29,10 @@ const linksSchema = z.object({ links: z.array(linkSchema) });
 const linkResponseSchema = z.object({ link: linkSchema });
 
 type Org = { id: string; name: string };
-type Scope = "personal" | "team";
-type Sort = "slug" | "hits" | "recent";
+const scopeSchema = z.enum(["personal", "team"]);
+const sortSchema = z.enum(["slug", "hits", "recent"]);
+type Scope = z.infer<typeof scopeSchema>;
+type Sort = z.infer<typeof sortSchema>;
 type Editor = { link: Link } | { slug: string; url?: string };
 const slugOrder = new Intl.Collator(undefined, { numeric: true });
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -54,7 +56,7 @@ function newLinkEditor(slug: string | null, url: string | null): Editor {
 }
 
 function lastUsed(link: Link): number {
-  return link.lastUsedAt ? Date.parse(link.lastUsedAt) : 0;
+  return isPresent(link.lastUsedAt) ? Date.parse(link.lastUsedAt) : 0;
 }
 
 function sortMetric(sort: Sort, a: Link, b: Link): number {
@@ -132,7 +134,7 @@ function LinkResults({
               >
                 {link.url}
               </span>
-              {link.description && (
+              {isPresent(link.description) && (
                 <span
                   className="block truncate text-ui text-muted-foreground"
                   title={link.description}
@@ -143,7 +145,7 @@ function LinkResults({
             </TableCell>
             <TableCell numeric>{numberFormat.format(link.hits)}</TableCell>
             <TableCell className="whitespace-normal text-ui text-muted-foreground">
-              {link.lastUsedAt ? (
+              {isPresent(link.lastUsedAt) ? (
                 <time
                   dateTime={link.lastUsedAt}
                   title={exactDate.format(new Date(link.lastUsedAt))}
@@ -160,7 +162,9 @@ function LinkResults({
                 size="sm"
                 type="button"
                 aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                onClick={(event) => onEdit(link, event.currentTarget)}
+                onClick={(event) => {
+                  onEdit(link, event.currentTarget);
+                }}
               >
                 Edit
               </Button>
@@ -204,7 +208,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
       .then(({ links: loaded }) => {
         if (!active) return;
         setLinks(loaded);
-        if (request.edit) {
+        if (isPresent(request.edit)) {
           const link =
             loaded.find((item) => item.id === request.edit) ??
             loaded.find((item) => item.slug === request.edit);
@@ -215,7 +219,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           }
         } else if (request.create)
           setEditor(newLinkEditor(request.slug, request.url));
-        if (request.create || request.edit) {
+        if (request.create || isPresent(request.edit)) {
           const url = new URL(location.href);
           url.pathname = "/";
           url.searchParams.delete("edit");
@@ -237,8 +241,8 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
     links?.filter((link) => (scope === "team") === Boolean(link.org)) ?? [];
   const visible = scoped
     .filter((link) =>
-      [link.slug, link.url, link.description, link.org?.name].some((value) =>
-        value?.toLowerCase().includes(needle),
+      [link.slug, link.url, link.description, link.org?.name].some(
+        (value) => value?.toLowerCase().includes(needle) === true,
       ),
     )
     .toSorted((a, b) => {
@@ -263,7 +267,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
             ref={newButton}
             type="button"
             disabled={!links || (scope === "team" && !orgs.length)}
-            onClick={(event) => openEditor({ slug: "" }, event.currentTarget)}
+            onClick={(event) => {
+              openEditor({ slug: "" }, event.currentTarget);
+            }}
           >
             New link
           </Button>
@@ -271,7 +277,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
         tabs={
           <Tabs
             value={scope}
-            onValueChange={(value) => setScope(value as Scope)}
+            onValueChange={(value) => {
+              setScope(scopeSchema.parse(value));
+            }}
           >
             <TabsList aria-label="Link scope">
               <TabsTrigger
@@ -313,7 +321,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
               "aria-label": "Search links",
               placeholder: "Search links",
               value: query,
-              onChange: (event) => setQuery(event.target.value),
+              onChange: (event) => {
+                setQuery(event.target.value);
+              },
             }}
           >
             <div className="flex items-center gap-2">
@@ -326,7 +336,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
               <Select
                 id="link-sort"
                 value={sort}
-                onChange={(event) => setSort(event.target.value as Sort)}
+                onChange={(event) => {
+                  setSort(sortSchema.parse(event.target.value));
+                }}
               >
                 <option value="slug">Shortcut</option>
                 <option value="hits">Most hits</option>
@@ -340,7 +352,9 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           <LinkResults
             links={visible}
             scope={scope}
-            onEdit={(link, control) => openEditor({ link }, control)}
+            onEdit={(link, control) => {
+              openEditor({ link }, control);
+            }}
           />
         )}
       </ListPage>
@@ -349,9 +363,11 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           editor={editor}
           scope={scope}
           orgs={orgs}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+          }}
           restoreFocus={() => {
-            if (openingControl.current?.isConnected)
+            if (openingControl.current?.isConnected === true)
               openingControl.current.focus();
             else if (newButton.current && !newButton.current.disabled)
               newButton.current.focus();
@@ -449,7 +465,9 @@ function LinkEditor({
         onEscapeKeyDown: (event) => {
           if (busy) event.preventDefault();
         },
-        onPointerDownOutside: (event) => event.preventDefault(),
+        onPointerDownOutside: (event) => {
+          event.preventDefault();
+        },
         onCloseAutoFocus: (event) => {
           event.preventDefault();
           restoreFocus();
@@ -478,12 +496,12 @@ function LinkEditor({
               type="button"
               variant="destructive"
               disabled={busy}
-              onClick={() =>
+              onClick={() => {
                 run(async () => {
                   await send(`/api/links/${editing.id}`, { method: "DELETE" });
                   onChange(null, editing.id);
-                })
-              }
+                });
+              }}
             >
               Delete link
             </Button>

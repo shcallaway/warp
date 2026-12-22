@@ -1,4 +1,4 @@
-import type { RerollSource } from "@warp/shared";
+import { type RerollSource, isPresent } from "@warp/shared";
 
 import { closestSlugs } from "./fuzzy";
 
@@ -31,7 +31,8 @@ const NEIGHBOR_LIMIT = 8;
  * oldest membership — mirrors resolvePrefixMatch's tie-break. */
 function resolutionOrder(matches: RerollLink[]): RerollLink[] {
   return matches.toSorted((a, b) => {
-    if (!a.orgId !== !b.orgId) return a.orgId ? 1 : -1;
+    if (isPresent(a.orgId) !== isPresent(b.orgId))
+      return isPresent(a.orgId) ? 1 : -1;
     return (a.memberSince?.getTime() ?? 0) - (b.memberSince?.getTime() ?? 0);
   });
 }

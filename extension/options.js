@@ -59,7 +59,8 @@ byId("connection", HTMLFormElement).addEventListener(
       const unused = origins(previous).filter(
         (origin) => !needed.includes(origin),
       );
-      if (unused.length > 0) await chrome.permissions.remove({ origins: unused });
+      if (unused.length > 0)
+        await chrome.permissions.remove({ origins: unused });
       connection.textContent =
         "Connected. Reload any open Warp dashboard tabs.";
     } catch (error) {

@@ -25,7 +25,11 @@ const errorBodySchema = z.object({ error: z.string().optional() });
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
-  if (init?.body !== undefined && init.body !== null && !headers.has("Content-Type"))
+  if (
+    init?.body !== undefined &&
+    init.body !== null &&
+    !headers.has("Content-Type")
+  )
     headers.set("Content-Type", "application/json");
   const res = await fetch(`${API_URL}${path}`, {
     credentials: "include",
@@ -36,7 +40,12 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     let message = res.statusText;
     try {
       const body = errorBodySchema.safeParse(await res.json());
-      if (body.success && body.data.error !== undefined && body.data.error !== "") message = body.data.error;
+      if (
+        body.success &&
+        body.data.error !== undefined &&
+        body.data.error !== ""
+      )
+        message = body.data.error;
     } catch {
       // non-JSON error body; keep statusText
     }

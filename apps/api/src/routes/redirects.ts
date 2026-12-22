@@ -1,4 +1,4 @@
-import { normalizeSlug } from "@warp/shared";
+import { normalizeSlug, isPresent } from "@warp/shared";
 import { and, eq, isNotNull, like, or, sql } from "drizzle-orm";
 import type { Hono, Context } from "hono";
 
@@ -18,7 +18,7 @@ export function redirectRoutes(app: Hono<Env>) {
   app.get("/w/:cmd{[A-Za-z0-9-_]+!+}", async (c) => {
     const slug = normalizeSlug(c.req.param("cmd").replace(/!+$/, ""));
     const userId = await getSessionUserId(c);
-    if (!userId) {
+    if (!isPresent(userId)) {
       const { appUrl, apiUrl } = originsFor(c.req.raw.headers);
       const next = `${apiUrl}${new URL(c.req.url).pathname}`;
       return c.redirect(
@@ -74,7 +74,7 @@ async function redirectHandler(c: Context<Env>) {
 
   const requestUrl = new URL(c.req.url);
   const userId = await getSessionUserId(c);
-  if (!userId) {
+  if (!isPresent(userId)) {
     const { appUrl, apiUrl } = originsFor(c.req.raw.headers);
     const next = `${apiUrl}${requestUrl.pathname}${requestUrl.search}`;
     return c.redirect(`${appUrl}/login?next=${encodeURIComponent(next)}`, 302);
@@ -125,7 +125,7 @@ async function redirectHandler(c: Context<Env>) {
       slug,
       rows.map((r) => r.slug),
     );
-    if (match) {
+    if (isPresent(match)) {
       link = rows.find((r) => r.slug === match);
       matchKind = "fuzzy";
     }
@@ -152,7 +152,9 @@ async function redirectHandler(c: Context<Env>) {
   db.update(links)
     .set({ hits: sql`${links.hits} + 1`, lastUsedAt: new Date() })
     .where(eq(links.id, link.id))
-    .catch((err: unknown) => console.error("hit count update failed", err));
+    .catch((err: unknown) => {
+      console.error("hit count update failed", err);
+    });
 
   // Tell the extension which link fired (it shows a toast and feeds the
   // re-roll session the resolved slug). Headers on the 302 cost nothing.
