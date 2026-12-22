@@ -1,9 +1,18 @@
-import { getConfig, handle, origins, parseOrigin } from "./config.js";
+import {
+  byId,
+  errorMessage,
+  getConfig,
+  handle,
+  origins,
+  parseOrigin,
+  replyError,
+  sendMessage,
+} from "./config.js";
 
-const $ = (id) => document.getElementById(id);
-const server = $("server");
-const api = $("api");
-const connection = $("connection-status");
+const server = byId("server", HTMLInputElement);
+const api = byId("api", HTMLInputElement);
+const connection = byId("connection-status", HTMLElement);
+const status = byId("status", HTMLElement);
 const initial = await getConfig();
 server.value = initial.server;
 api.value = initial.api === initial.server ? "" : initial.api;
@@ -11,17 +20,18 @@ connection.textContent = initial.connected
   ? "Connected."
   : "Connect to allow Warp to reach this server.";
 
-$("connection").addEventListener(
+byId("connection", HTMLFormElement).addEventListener(
   "submit",
   handle(async (event) => {
     event.preventDefault();
     const button = event.submitter;
+    if (!(button instanceof HTMLButtonElement)) return;
     button.disabled = true;
     try {
       const web = parseOrigin(server.value);
       const next = {
         server: web,
-        api: api.value.trim() ? parseOrigin(api.value) : web,
+        api: api.value.trim() !== "" ? parseOrigin(api.value) : web,
       };
       const needed = origins(next);
       if (!(await chrome.permissions.request({ origins: needed }))) {
@@ -44,27 +54,29 @@ $("connection").addEventListener(
           await chrome.storage.local.remove("apiToken");
       }
       await chrome.storage.local.set({ connection: next });
-      const result = await chrome.runtime.sendMessage({ type: "sync-config" });
-      if (result?.error) throw new Error(result.error);
+      const syncError = replyError(await sendMessage({ type: "sync-config" }));
+      if (syncError !== undefined) throw new Error(syncError);
       const unused = origins(previous).filter(
         (origin) => !needed.includes(origin),
       );
-      if (unused.length) await chrome.permissions.remove({ origins: unused });
+      if (unused.length > 0) await chrome.permissions.remove({ origins: unused });
       connection.textContent =
         "Connected. Reload any open Warp dashboard tabs.";
     } catch (error) {
-      connection.textContent = error.message;
+      connection.textContent = errorMessage(error);
     } finally {
       button.disabled = false;
     }
   }),
 );
 
-for (const [id, permission] of [
+/** @type {[string, chrome.permissions.Permissions][]} */
+const toggles = [
   ["history", { permissions: ["history"] }],
   ["feedback", { origins: ["<all_urls>"] }],
-]) {
-  const input = $(id);
+];
+for (const [id, permission] of toggles) {
+  const input = byId(id, HTMLInputElement);
   input.checked = await chrome.permissions.contains(permission);
   input.addEventListener(
     "change",
@@ -73,7 +85,7 @@ for (const [id, permission] of [
         if (input.checked) await chrome.permissions.request(permission);
         else await chrome.permissions.remove(permission);
       } catch (error) {
-        $("status").textContent = error.message;
+        status.textContent = errorMessage(error);
       } finally {
         input.checked = await chrome.permissions.contains(permission);
         // The all-sites grant can satisfy connection access on its own in Chrome.
@@ -83,7 +95,7 @@ for (const [id, permission] of [
     }),
   );
 }
-$("shortcuts").addEventListener("click", () => {
+byId("shortcuts", HTMLElement).addEventListener("click", () => {
   chrome.tabs
     .create({ url: "chrome://extensions/shortcuts" })
     .catch(console.error);
