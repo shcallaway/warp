@@ -9,7 +9,12 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  checks:
+    uses: shcallaway/lint/.github/workflows/checks.yml@f18089ffa601239e82fe711814f6d61ea1ab62b3 # v0.3.1
+    with: { runtime: bun }
+    permissions: { contents: read }
+
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -17,8 +22,6 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run lint
       - run: bun x --no-install gui-check --ratchet
         working-directory: apps/web
       - run: bun run build
