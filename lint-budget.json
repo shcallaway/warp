@@ -1,1 +1,14 @@
-{"version": 1}
+{
+  "version": 1,
+  "typedTierC": {
+    "no-confusing-void-expression": 19,
+    "no-unsafe-argument": 42,
+    "no-unsafe-assignment": 70,
+    "no-unsafe-call": 21,
+    "no-unsafe-member-access": 129,
+    "no-unsafe-return": 9,
+    "no-unsafe-type-assertion": 8,
+    "strict-boolean-expressions": 111
+  },
+  "temporaryBaseline": true
+}
