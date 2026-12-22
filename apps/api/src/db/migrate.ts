@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
+
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+
 import { db, pool } from "./client";
 
 const migrationsFolder = fileURLToPath(

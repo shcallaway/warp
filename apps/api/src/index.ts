@@ -9,4 +9,4 @@ const server = Bun.serve({
   fetch: app.fetch,
 });
 
-console.log(`warp api listening on ${server.url}`);
+console.log(`warp api listening on ${server.url.href}`);

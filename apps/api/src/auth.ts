@@ -3,16 +3,17 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { magicLink, organization } from "better-auth/plugins";
 import { Resend } from "resend";
+
 import { config, oidcEnabled } from "./config";
 import { db } from "./db/client";
 import * as schema from "./db/schema";
+import { oidcPlugin, oidcOnlyEmail } from "./oidc";
 import {
   appOrigins,
   onTailnetApiHost,
   tailnetApiOrigin,
   tailnetAppOrigin,
 } from "./tailnet";
-import { oidcPlugin, oidcOnlyEmail } from "./oidc";
 
 const resend = config.RESEND_API_KEY ? new Resend(config.RESEND_API_KEY) : null;
 if (resend && !config.EMAIL_FROM)
@@ -43,7 +44,11 @@ async function sendEmail(to: string, subject: string, text: string) {
   }
 }
 
-type AuthHost = { apiUrl: string; appUrl: string; cookieDomain?: string };
+type AuthHost = {
+  apiUrl: string;
+  appUrl: string;
+  cookieDomain?: string | undefined;
+};
 
 /**
  * One better-auth instance per API host. The public host sets a COOKIE_DOMAIN cookie, which a
@@ -85,16 +90,19 @@ function createAuth(host: AuthHost) {
       },
     },
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
+      before: createAuthMiddleware((ctx) => {
         if (
           ctx.path === "/sign-in/magic-link" &&
           typeof ctx.body?.email === "string" &&
           oidcEnabled &&
           oidcOnlyEmail(ctx.body.email)
         )
-          throw new APIError("FORBIDDEN", {
-            message: "Use SSO to sign in with this address.",
-          });
+          return Promise.reject(
+            new APIError("FORBIDDEN", {
+              message: "Use SSO to sign in with this address.",
+            }),
+          );
+        return Promise.resolve();
       }),
     },
     plugins: [
@@ -135,7 +143,7 @@ function createAuth(host: AuthHost) {
   });
 }
 
-export const auth = createAuth({
+const auth = createAuth({
   apiUrl: config.API_URL,
   appUrl: config.APP_URL,
   cookieDomain: config.COOKIE_DOMAIN,

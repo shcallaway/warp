@@ -21,7 +21,7 @@ For production, run the API and web separately behind a TLS reverse proxy. The q
 | `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender. Keep `LOCAL_EMAIL_LOG` off. |
 | `HOST`, `PORT` | Set per process. API and web bind to loopback by default, on 3001 and 8080 respectively. |
 
-With Bun 1.4.4 installed, run `bun install --frozen-lockfile` and `bun run build`. Launch `bun apps/api/src/index.ts` and `bun apps/web/serve.ts` with the appropriate environment for each process. Set `ALLOW_SIGNUPS=false` before exposing an instance that should not enroll new users by email. Restrict enrollment at your OIDC provider if configured, rate-limit at the proxy, and restrict `/mcp` at the proxy where practical.
+With Bun 1.4.4 installed, run `bun install --frozen-lockfile` and `bun run build`. Launch `bun apps/api/src/index.ts` and `bun apps/web/server/serve.ts` with the appropriate environment for each process. Set `ALLOW_SIGNUPS=false` before exposing an instance that should not enroll new users by email. Restrict enrollment at your OIDC provider if configured, rate-limit at the proxy, and restrict `/mcp` at the proxy where practical.
 
 When email sign-ups are closed, Warp shows the same notice and returns the same successful link-request response for both existing and unknown addresses. Only existing users are sent a link. This avoids an explicit account-existence response, but email delivery (and its timing) can still differ. Links issued before closure cannot create accounts after closure.
 

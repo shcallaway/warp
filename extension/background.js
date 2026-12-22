@@ -1,30 +1,59 @@
-// Auto-links miner. Runs ~daily (and when the popup opens, throttled): reads
-// Chrome history locally, shortlists frequently visited pages, and POSTs the
-// candidates to the API, which names them with the user's Anthropic key and
-// creates origin='auto' links. Raw history never leaves the browser — only
-// the shortlist below. The server enforces its own filters, caps, and a 20h
-// rate limit, so this worker can afford to be dumb.
+// Service worker: dashboard bridge, omnibox, redirect toasts and re-roll.
+// The auto-links miner lives in autolinks.js, the page toast in toast.js.
 
-import { apiFetch, getConfig, pattern } from "./config.js";
+import { aliases, normalizeUrl, runOnce } from "./autolinks.js";
+import {
+  apiFetch,
+  getConfig,
+  ignoreFailure,
+  pattern,
+  respondWithError,
+} from "./config.js";
+import {
+  flashBadge,
+  showMissToast,
+  showToast,
+  showWarpToast,
+} from "./toast.js";
 
-const aliases = new Set(["w", "go"]);
 let configuring = Promise.resolve();
 function syncConfig() {
-  configuring = configuring.catch(() => {}).then(async () => {
+  configuring = configuring.catch(ignoreFailure).then(async () => {
     const { server, api, connected } = await getConfig();
     await chrome.declarativeNetRequest.updateDynamicRules({
       removeRuleIds: [1],
-      addRules: connected ? [{
-        id: 1,
-        action: { type: "redirect", redirect: { regexSubstitution: `${api}/w/\\1` } },
-        condition: { regexFilter: "^https?://(?:w|go)/(.*)$", resourceTypes: ["main_frame"] },
-      }] : [],
+      addRules: connected
+        ? [
+            {
+              id: 1,
+              action: {
+                type: "redirect",
+                redirect: { regexSubstitution: `${api}/w/\\1` },
+              },
+              condition: {
+                regexFilter: "^https?://(?:w|go)/(.*)$",
+                resourceTypes: ["main_frame"],
+              },
+            },
+          ]
+        : [],
     });
-    const scripts = await chrome.scripting.getRegisteredContentScripts({ ids: ["warp-dashboard"] });
-    if (scripts.length) await chrome.scripting.unregisterContentScripts({ ids: ["warp-dashboard"] });
-    if (connected) await chrome.scripting.registerContentScripts([{
-      id: "warp-dashboard", matches: [pattern(server)], js: ["bridge.js"], runAt: "document_start",
-    }]);
+    const scripts = await chrome.scripting.getRegisteredContentScripts({
+      ids: ["warp-dashboard"],
+    });
+    if (scripts.length)
+      await chrome.scripting.unregisterContentScripts({
+        ids: ["warp-dashboard"],
+      });
+    if (connected)
+      await chrome.scripting.registerContentScripts([
+        {
+          id: "warp-dashboard",
+          matches: [pattern(server)],
+          js: ["bridge.js"],
+          runAt: "document_start",
+        },
+      ]);
   });
   return configuring;
 }
@@ -35,61 +64,77 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.connection) sync();
 });
 
-const LOOKBACK_MS = 30 * 24 * 3600 * 1000;
-const MIN_VISITS = 10; // in the lookback window
-const MIN_DISTINCT_DAYS = 4;
-const MAX_CANDIDATES = 5;
-const ATTEMPT_THROTTLE_MS = 60 * 60 * 1000; // local politeness; server has 20h
-
-const TRACKING_PARAMS = /^(utm_|gclid$|fbclid$|ref$|si$|igsh)/;
-const JUNK_PATHS = /\/(login|logout|signin|signup|sign-in|sign-up|oauth|callback|auth)(\/|$)/i;
-const SEARCH_PAGES = /^https:\/\/(www\.)?(google\.[a-z.]+\/search|bing\.com\/search|duckduckgo\.com\/|kagi\.com\/search)/i;
-
 chrome.runtime.onInstalled.addListener((details) => {
   void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
   sync();
-  chrome.alarms.create("auto-links", { periodInMinutes: 1440, delayInMinutes: 1 });
+  chrome.alarms
+    .create("auto-links", { periodInMinutes: 1440, delayInMinutes: 1 })
+    .catch(console.error);
   if (details.reason === "install")
-    chrome.runtime.openOptionsPage().catch(() => {});
+    chrome.runtime.openOptionsPage().catch(ignoreFailure);
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-links") void runOnce().catch(() => {});
+  if (alarm.name === "auto-links") void runOnce().catch(ignoreFailure);
 });
 // The popup pings on open so enabling the feature takes effect without
 // waiting for tomorrow's alarm.
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  if (!["auto-links-check", "extension-status", "open-extension-options", "reroll-active-tab", "sync-config"].includes(msg?.type)) return;
+  if (
+    ![
+      "auto-links-check",
+      "extension-status",
+      "open-extension-options",
+      "reroll-active-tab",
+      "sync-config",
+    ].includes(msg?.type)
+  )
+    return false;
   void (async () => {
     const internal = sender.url?.startsWith(chrome.runtime.getURL("/"));
     const { server, connected } = await getConfig();
-    if (!internal && (!connected || sender.origin !== server || sender.frameId !== 0)) {
+    if (
+      !internal &&
+      (!connected || sender.origin !== server || sender.frameId !== 0)
+    ) {
       throw new Error("This page is not the configured Warp dashboard.");
     }
     switch (msg.type) {
-      case "auto-links-check": return runOnce(Boolean(msg.force));
-      case "extension-status": return extensionStatus();
-      case "open-extension-options": await chrome.runtime.openOptionsPage(); return { ok: true };
+      case "auto-links-check":
+        return runOnce(Boolean(msg.force));
+      case "extension-status":
+        return extensionStatus();
+      case "open-extension-options":
+        await chrome.runtime.openOptionsPage();
+        return { ok: true };
       case "sync-config":
-        if (!internal) throw new Error("Open extension options to change the connection.");
+        if (!internal)
+          throw new Error("Open extension options to change the connection.");
         await syncConfig();
         return { ok: true };
       case "reroll-active-tab": {
         if (!internal) throw new Error("Open the extension popup to re-roll.");
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const [tab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
         await reroll(tab);
         return { ok: true };
       }
+      default:
+        return undefined;
     }
-  })().then(respond, (error) => respond({ error: error.message }));
+  })().then(respond, respondWithError(respond));
   return true;
 });
 
 async function extensionStatus() {
-  const [historyPermission, pageFeedbackPermission, stored] = await Promise.all([
-    chrome.permissions.contains({ permissions: ["history"] }),
-    chrome.permissions.contains({ origins: ["<all_urls>"] }),
-    chrome.storage.local.get("autoLinksLastResult"),
-  ]);
+  const [historyPermission, pageFeedbackPermission, stored] = await Promise.all(
+    [
+      chrome.permissions.contains({ permissions: ["history"] }),
+      chrome.permissions.contains({ origins: ["<all_urls>"] }),
+      chrome.storage.local.get("autoLinksLastResult"),
+    ],
+  );
   const result = stored.autoLinksLastResult ?? {};
   return {
     installed: true,
@@ -109,9 +154,11 @@ async function extensionStatus() {
 // Chrome only enters keyword mode after the keyword + space.
 // ---------------------------------------------------------------------------
 
-chrome.omnibox.setDefaultSuggestion({
-  description: "Warp to a saved link — start typing a slug",
-});
+chrome.omnibox
+  .setDefaultSuggestion({
+    description: "Warp to a saved link — start typing a slug",
+  })
+  .catch(console.error);
 
 function escapeXml(s) {
   return String(s)
@@ -141,7 +188,10 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
         `/api/suggest?slug=${encodeURIComponent(slug)}`,
         { signal: controller.signal },
       );
-      if (!res.ok) return suggest([]);
+      if (!res.ok) {
+        suggest([]);
+        return;
+      }
       const { suggestions } = await res.json();
       suggest(
         (suggestions ?? []).map((s) => ({
@@ -155,146 +205,26 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   }, 120);
 });
 
-chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
+chrome.omnibox.onInputEntered.addListener((text, disposition) => {
+  enterSlug(text, disposition).catch(console.error);
+});
+
+async function enterSlug(text, disposition) {
   const slug = text.trim();
   if (!slug) return;
   const { api, connected } = await getConfig();
-  if (!connected) return chrome.runtime.openOptionsPage();
+  if (!connected) {
+    await chrome.runtime.openOptionsPage();
+    return;
+  }
   const url = `${api}/w/${encodeURIComponent(slug)}`;
   if (disposition === "newForegroundTab") {
-    chrome.tabs.create({ url }).catch(() => {});
+    chrome.tabs.create({ url }).catch(ignoreFailure);
   } else if (disposition === "newBackgroundTab") {
-    chrome.tabs.create({ url, active: false }).catch(() => {});
+    chrome.tabs.create({ url, active: false }).catch(ignoreFailure);
   } else {
-    chrome.tabs.update({ url }).catch(() => {});
+    chrome.tabs.update({ url }).catch(ignoreFailure);
   }
-});
-
-function normalizeUrl(raw, { server, api }) {
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  const host = url.hostname.toLowerCase();
-  if (aliases.has(host) || host === "localhost" ||
-    [server, api].some((origin) => new URL(origin).hostname === host) || /^[\d.:]+$/.test(host)) return null;
-  if (JUNK_PATHS.test(url.pathname)) return null;
-  url.hash = "";
-  for (const param of [...url.searchParams.keys()]) {
-    if (TRACKING_PARAMS.test(param)) url.searchParams.delete(param);
-  }
-  const normalized = url.toString();
-  if (normalized.length > 2048 || SEARCH_PAGES.test(normalized)) return null;
-  return normalized;
-}
-
-let runInFlight = null;
-
-function runOnce(force = false) {
-  if (runInFlight) return runInFlight;
-  runInFlight = run(force).finally(() => {
-    runInFlight = null;
-  });
-  return runInFlight;
-}
-
-async function run(force = false) {
-  const config = await getConfig();
-  if (!config.connected) return { skipped: "server-permission" };
-  const now = Date.now();
-  const { autoLinksLastAttempt } = await chrome.storage.local.get("autoLinksLastAttempt");
-  if (!force && autoLinksLastAttempt && now - autoLinksLastAttempt < ATTEMPT_THROTTLE_MS) {
-    return { skipped: "local-throttle" };
-  }
-  const hasHistory = await chrome.permissions.contains({ permissions: ["history"] });
-  if (!hasHistory) return { skipped: "history-permission" };
-  await chrome.storage.local.set({ autoLinksLastAttempt: now });
-
-  // Bail quietly unless the feature is on (401 = signed out — also quiet).
-  const settingsRes = await apiFetch("/api/settings", {}, config).catch(() => null);
-  if (!settingsRes?.ok) return { skipped: "settings-unavailable" };
-  const settings = await settingsRes.json();
-  if (!settings.autoLinksEnabled || !settings.hasAnthropicKey) {
-    return { skipped: "disabled" };
-  }
-
-  const items = await chrome.history.search({
-    text: "",
-    startTime: now - LOOKBACK_MS,
-    maxResults: 10000,
-  });
-
-  // Merge history entries by normalized URL, keeping the freshest title.
-  const pages = new Map();
-  for (const item of items) {
-    const url = normalizeUrl(item.url ?? "", config);
-    if (!url) continue;
-    const page = pages.get(url) ?? { url, title: "", rawUrls: [], lastVisit: 0 };
-    page.rawUrls.push(item.url);
-    if ((item.lastVisitTime ?? 0) >= page.lastVisit) {
-      page.lastVisit = item.lastVisitTime ?? 0;
-      page.title = item.title ?? page.title;
-    }
-    pages.set(url, page);
-  }
-
-  // chrome.history visitCount is all-time; compute windowed visits and
-  // distinct days via getVisits, but only for a rough top slice so we don't
-  // hammer the API with thousands of calls.
-  const top = [...pages.values()].slice(0, 200);
-  const candidates = [];
-  for (const page of top) {
-    let visits = [];
-    for (const raw of page.rawUrls) {
-      const v = await chrome.history.getVisits({ url: raw }).catch(() => []);
-      visits = visits.concat(v);
-    }
-    const recent = visits.filter((v) => (v.visitTime ?? 0) >= now - LOOKBACK_MS);
-    const days = new Set(
-      recent.map((v) => Math.floor((v.visitTime ?? 0) / 86400000)),
-    );
-    if (recent.length >= MIN_VISITS && days.size >= MIN_DISTINCT_DAYS) {
-      candidates.push({
-        url: page.url,
-        title: (page.title ?? "").slice(0, 300),
-        visitCount: recent.length,
-        distinctDays: days.size,
-      });
-    }
-  }
-  if (candidates.length === 0) {
-    await chrome.storage.local.set({
-      autoLinksLastResult: { checkedAt: now, created: 0 },
-    });
-    return { created: 0 };
-  }
-
-  candidates.sort((a, b) => b.visitCount - a.visitCount);
-  const res = await apiFetch("/api/auto-links/candidates", {
-    method: "POST",
-    body: JSON.stringify({ candidates: candidates.slice(0, MAX_CANDIDATES) }),
-  }, config).catch(() => null);
-  if (!res?.ok) {
-    await chrome.storage.local.set({
-      autoLinksLastResult: { checkedAt: now, created: 0 },
-    });
-    return { created: 0 };
-  }
-
-  const { created } = await res.json();
-  if (Array.isArray(created) && created.length > 0) {
-    // A subtle "something new" nudge; the popup clears it on open.
-    chrome.action.setBadgeText({ text: String(created.length) }).catch(() => {});
-    chrome.action.setBadgeBackgroundColor({ color: "#71717a" }).catch(() => {});
-  }
-  const createdCount = Array.isArray(created) ? created.length : 0;
-  await chrome.storage.local.set({
-    autoLinksLastResult: { checkedAt: now, created: createdCount },
-  });
-  return { created: createdCount };
 }
 
 // ---------------------------------------------------------------------------
@@ -315,14 +245,19 @@ const EXPECTED_NAV_MS = 15 * 1000;
 const HISTORY_LOOKBACK_MS = 90 * 24 * 3600 * 1000;
 const HISTORY_CANDIDATES = 10;
 
+function slugSegment(url, parts, { api, server }) {
+  if (aliases.has(url.hostname)) return parts[1];
+  if (url.origin !== api) return null;
+  if (parts[1] === "w") return parts[2];
+  const reserved = ["api", "auth", "mcp", "health"].includes(parts[1]);
+  return api !== server && !reserved ? parts[1] : null;
+}
+
 function parseWarpSlug(raw, { api, server }) {
   const url = new URL(raw);
   if (!/^https?:$/.test(url.protocol)) return null;
   const parts = url.pathname.split("/");
-  const seg = aliases.has(url.hostname) ? parts[1]
-    : url.origin === api && parts[1] === "w" ? parts[2]
-    : url.origin === api && api !== server && !["api", "auth", "mcp", "health"].includes(parts[1]) ? parts[1]
-    : null;
+  const seg = slugSegment(url, parts, { api, server });
   return /^[a-z0-9][a-z0-9_-]*$/i.test(seg ?? "") ? seg.toLowerCase() : null;
 }
 
@@ -338,20 +273,26 @@ function isMissPage(raw) {
 }
 
 const pendingWrites = new Map();
-chrome.webNavigation.onBeforeNavigate.addListener((details) => {
-  if (details.frameId !== 0 || details.tabId < 0) return;
-  const { tabId, url } = details;
-  const work = (async () => {
-    const config = await getConfig();
-    if (!config.connected) return;
-    const slug = parseWarpSlug(url, config);
-    if (slug) await chrome.storage.session.set({ [`pending:${tabId}`]: { slug, at: Date.now(), api: config.api } });
-  })().catch(console.error);
-  pendingWrites.set(tabId, work);
-  void work.finally(() => {
-    if (pendingWrites.get(tabId) === work) pendingWrites.delete(tabId);
-  });
-}, { url: [{ schemes: ["http", "https"] }] });
+chrome.webNavigation.onBeforeNavigate.addListener(
+  (details) => {
+    if (details.frameId !== 0 || details.tabId < 0) return;
+    const { tabId, url } = details;
+    const work = (async () => {
+      const config = await getConfig();
+      if (!config.connected) return;
+      const slug = parseWarpSlug(url, config);
+      if (slug)
+        await chrome.storage.session.set({
+          [`pending:${tabId}`]: { slug, at: Date.now(), api: config.api },
+        });
+    })().catch(console.error);
+    pendingWrites.set(tabId, work);
+    void work.finally(() => {
+      if (pendingWrites.get(tabId) === work) pendingWrites.delete(tabId);
+    });
+  },
+  { url: [{ schemes: ["http", "https"] }] },
+);
 
 // Which link actually fired, read off the redirect's X-Warp-* headers
 // (observational webRequest — never blocking). Written synchronously in the
@@ -366,9 +307,8 @@ chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
     const get = (name) =>
-      (details.responseHeaders ?? []).find(
-        (h) => h.name.toLowerCase() === name,
-      )?.value ?? null;
+      (details.responseHeaders ?? []).find((h) => h.name.toLowerCase() === name)
+        ?.value ?? null;
     const slug = get("x-warp-slug");
     if (!/^[a-z0-9][a-z0-9_-]*$/.test(slug ?? "")) return;
     lastResolved.set(details.tabId, {
@@ -391,7 +331,11 @@ async function handleNavigationCommitted(details) {
   const store = await chrome.storage.session.get([pendKey, sessKey]);
 
   const pending = store[pendKey];
-  if (pending && pending.api === api && Date.now() - pending.at < PENDING_TTL_MS) {
+  if (
+    pending &&
+    pending.api === api &&
+    Date.now() - pending.at < PENDING_TTL_MS
+  ) {
     await chrome.storage.session.remove(pendKey);
     const resolved = lastResolved.get(details.tabId);
     lastResolved.delete(details.tabId);
@@ -407,11 +351,20 @@ async function handleNavigationCommitted(details) {
     // empty by definition (no exact match exists), leaving neighbor → history
     // → AI, with the wrap landing back on this miss page.
     const missed = landing?.origin === server && isMissPage(details.url);
-    if (!missed && (!landing || landing.origin === server || landing.origin === api || aliases.has(landing.hostname))) {
+    if (
+      !missed &&
+      (!landing ||
+        landing.origin === server ||
+        landing.origin === api ||
+        aliases.has(landing.hostname))
+    ) {
       await chrome.storage.session.remove(sessKey);
       return;
     }
-    const slug = resolved?.origin === api && Date.now() - resolved.at < PENDING_TTL_MS ? resolved.slug : pending.slug;
+    const slug =
+      resolved?.origin === api && Date.now() - resolved.at < PENDING_TTL_MS
+        ? resolved.slug
+        : pending.slug;
     await chrome.storage.session.set({
       [sessKey]: {
         api,
@@ -439,7 +392,11 @@ async function handleNavigationCommitted(details) {
       await chrome.storage.session.set({ [sessKey]: sess });
       const label = REROLL_SOURCE_LABELS[source] ?? source;
       if (
-        !(await showToast(details.tabId, label, `w/${sess.slug} · re-roll ${position} · `))
+        !(await showToast(
+          details.tabId,
+          label,
+          `w/${sess.slug} · re-roll ${position} · `,
+        ))
       ) {
         flashBadge(details.tabId, String(position));
       }
@@ -451,114 +408,14 @@ async function handleNavigationCommitted(details) {
 }
 
 chrome.webNavigation.onCommitted.addListener((details) => {
-  void handleNavigationCommitted(details).catch(() => {});
+  void handleNavigationCommitted(details).catch(ignoreFailure);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session
     .remove([`pending:${tabId}`, `reroll:${tabId}`])
-    .catch(() => {});
+    .catch(ignoreFailure);
 });
-
-// The toast: a shadow-DOM pill shared by warp landings and the re-roll
-// lifecycle. Injecting again replaces the previous pill (same host id), so
-// "re-rolling…" naturally becomes "re-roll failed" on error or is wiped by
-// the navigation on success. Returns false on pages that refuse injection
-// (chrome://, Web Store, PDFs) so callers can fall back to a badge flash.
-async function showToast(tabId, text, dimPrefix, opts) {
-  try {
-    if (!(await chrome.permissions.contains({ origins: ["<all_urls>"] }))) return false;
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      injectImmediately: true,
-      func: renderWarpToast,
-      args: [text, dimPrefix ?? null, opts ?? null],
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function showWarpToast(tabId, slug, typedSlug) {
-  const dim = typedSlug !== slug ? `w/${typedSlug} → ` : null;
-  if (!(await showToast(tabId, `w/${slug}`, dim))) {
-    flashBadge(tabId, slug.slice(0, 4));
-  }
-}
-
-// On a miss the page already explains itself; the toast just teaches that the
-// re-roll hotkey works here too, using the live binding (Chrome may have
-// dropped or remapped the suggested key). Unbound → no hint to give.
-async function showMissToast(tabId, slug) {
-  let key = null;
-  try {
-    const commands = await chrome.commands.getAll();
-    key = commands.find((c) => c.name === "reroll")?.shortcut || null;
-  } catch {
-    // getAll unavailable — skip the hint.
-  }
-  if (!key) return;
-  void showToast(tabId, `${key} to re-roll`, `w/${slug} missed · `, { ttl: 3500 });
-}
-
-// Runs in the page (isolated world). Must be self-contained.
-// Its visual contract matches the popup's visual style; this plain-DOM
-// copy is necessary because a service worker cannot mount the React package
-// into arbitrary destination pages.
-function renderWarpToast(text, dimPrefix, opts) {
-  const { pulse = false, ttl = 2200 } = opts ?? {};
-  const ID = "__warp_toast_host";
-  document.getElementById(ID)?.remove();
-  const host = document.createElement("div");
-  host.id = ID;
-  // An empty fixed-position host never affects page layout, even when
-  // injected before <body> exists.
-  host.style.cssText = "all:initial;position:fixed;z-index:2147483647;";
-  const shadow = host.attachShadow({ mode: "closed" });
-  const style = document.createElement("style");
-  style.textContent = [
-    ".pill{box-sizing:border-box;position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translate(-50%,8px);",
-    "background:#18181b;color:#fafafa;border:1px solid #3f3f46;",
-    "font:500 13px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;",
-    "padding:9px 16px;border-radius:999px;box-shadow:0 4px 24px rgba(0,0,0,.35);",
-    "opacity:0;transition:opacity .18s ease,transform .18s ease;",
-    "max-width:calc(100vw - 32px);text-align:center;overflow-wrap:anywhere;pointer-events:none}",
-    ".pill.show{opacity:1;transform:translate(-50%,0)}",
-    ".pill.pulse{animation:warp-pulse 1.1s ease-in-out infinite}",
-    "@keyframes warp-pulse{50%{opacity:.45}}",
-    "@media(prefers-reduced-motion:reduce){.pill{transition:none}.pill.pulse{animation:none}}",
-    ".dim{color:#a1a1aa}",
-  ].join("");
-  const pill = document.createElement("div");
-  pill.className = "pill";
-  pill.setAttribute("role", "status");
-  pill.setAttribute("aria-live", "polite");
-  pill.setAttribute("aria-atomic", "true");
-  if (dimPrefix) {
-    const dim = document.createElement("span");
-    dim.className = "dim";
-    dim.textContent = dimPrefix;
-    pill.append(dim, text);
-  } else {
-    pill.textContent = text;
-  }
-  if (pulse) pill.classList.add("pulse");
-  shadow.append(style, pill);
-  (document.body ?? document.documentElement).appendChild(host);
-  requestAnimationFrame(() => pill.classList.add("show"));
-  setTimeout(() => {
-    pill.classList.remove("show");
-    setTimeout(() => host.remove(), 250);
-  }, ttl);
-}
-
-function flashBadge(tabId, text) {
-  chrome.action.setBadgeText({ tabId, text }).catch(() => {});
-  setTimeout(() => {
-    chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-  }, 1500);
-}
 
 // Local history shortlist for the slug: same normalization/junk rules as the
 // auto-links miner, top N by visits then recency. Raw history stays local;
@@ -579,7 +436,12 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
   for (const item of items) {
     const url = normalizeUrl(item.url ?? "", config);
     if (!url || url === originalUrl) continue;
-    const prev = byUrl.get(url) ?? { url, title: "", visitCount: 0, lastVisit: 0 };
+    const prev = byUrl.get(url) ?? {
+      url,
+      title: "",
+      visitCount: 0,
+      lastVisit: 0,
+    };
     prev.visitCount = Math.max(prev.visitCount, item.visitCount ?? 0);
     if ((item.lastVisitTime ?? 0) >= prev.lastVisit) {
       prev.lastVisit = item.lastVisitTime ?? 0;
@@ -588,7 +450,9 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
     byUrl.set(url, prev);
   }
   return [...byUrl.values()]
-    .sort((a, b) => b.visitCount - a.visitCount || b.lastVisit - a.lastVisit)
+    .toSorted(
+      (a, b) => b.visitCount - a.visitCount || b.lastVisit - a.lastVisit,
+    )
     .slice(0, HISTORY_CANDIDATES)
     .map(({ url, title, visitCount }) => ({ url, title, visitCount }));
 }
@@ -596,7 +460,7 @@ async function slugHistoryCandidates(slug, originalUrl, config) {
 const rerollInFlight = new Set();
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === "reroll") void reroll(tab).catch(() => {});
+  if (command === "reroll") void reroll(tab).catch(ignoreFailure);
 });
 
 // Human labels for reroll_events sources, shown in the result toast.
@@ -610,11 +474,16 @@ const REROLL_SOURCE_LABELS = {
 
 async function reroll(tab) {
   const tabId = tab?.id;
-  if (typeof tabId !== "number" || tabId < 0 || rerollInFlight.has(tabId)) return;
+  if (typeof tabId !== "number" || tabId < 0 || rerollInFlight.has(tabId))
+    return;
   const config = await getConfig();
   const sessKey = `reroll:${tabId}`;
   const { [sessKey]: sess } = await chrome.storage.session.get(sessKey);
-  if (!sess || sess.api !== config.api || Date.now() - sess.createdAt > REROLL_TTL_MS) {
+  if (
+    !sess ||
+    sess.api !== config.api ||
+    Date.now() - sess.createdAt > REROLL_TTL_MS
+  ) {
     if (sess) await chrome.storage.session.remove(sessKey);
     if (!(await showToast(tabId, "nothing to re-roll", null, { ttl: 1800 }))) {
       flashBadge(tabId, "?");
@@ -630,18 +499,27 @@ async function reroll(tab) {
       pulse: true,
       ttl: 10000,
     });
-    const historyCandidates = await slugHistoryCandidates(sess.slug, sess.originalUrl, config);
-    const res = await apiFetch("/api/reroll", {
-      method: "POST",
-      body: JSON.stringify({
-        sessionId: sess.sessionId,
-        slug: sess.slug,
-        originalUrl: sess.originalUrl,
-        historyCandidates,
-      }),
-    }, config);
+    const historyCandidates = await slugHistoryCandidates(
+      sess.slug,
+      sess.originalUrl,
+      config,
+    );
+    const res = await apiFetch(
+      "/api/reroll",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId: sess.sessionId,
+          slug: sess.slug,
+          originalUrl: sess.originalUrl,
+          historyCandidates,
+        }),
+      },
+      config,
+    );
     if (!res.ok) {
-      if (!(await showToast(tabId, "re-roll failed", null))) flashBadge(tabId, "!");
+      if (!(await showToast(tabId, "re-roll failed", null)))
+        flashBadge(tabId, "!");
       return;
     }
     const { url, source, position } = await res.json();
@@ -652,7 +530,8 @@ async function reroll(tab) {
     await chrome.storage.session.set({ [sessKey]: sess });
     await chrome.tabs.update(tabId, { url });
   } catch {
-    if (!(await showToast(tabId, "re-roll failed", null))) flashBadge(tabId, "!");
+    if (!(await showToast(tabId, "re-roll failed", null)))
+      flashBadge(tabId, "!");
   } finally {
     rerollInFlight.delete(tabId);
   }

@@ -1,6 +1,7 @@
 // Stdio entry point for local MCP clients (e.g. Claude Code/Desktop config).
 // Env: WARP_TOKEN (required), WARP_API_URL (defaults to loopback).
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+
 import { createServer } from "./server";
 
 const apiUrl = process.env.WARP_API_URL ?? "http://localhost:3001";

@@ -1,7 +1,7 @@
 function editDistance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
-    const curr = new Array<number>(b.length + 1).fill(0);
+    const curr = Array.from({ length: b.length + 1 }, () => 0);
     curr[0] = i;
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
@@ -22,7 +22,7 @@ function editDistance(a: string, b: string): number {
  * edit distances. Shared by `closestSlugs` (suggestion lists) and
  * `bestConfidentMatch` (auto-redirect).
  */
-export function scoredSlugs(
+function scoredSlugs(
   input: string,
   slugs: string[],
 ): { slug: string; score: number }[] {
@@ -38,7 +38,7 @@ export function scoredSlugs(
       return { slug, score };
     })
     .filter(({ score }) => score <= Math.max(2, Math.floor(needle.length / 2)))
-    .sort((x, y) => x.score - y.score || x.slug.localeCompare(y.slug));
+    .toSorted((x, y) => x.score - y.score || x.slug.localeCompare(y.slug));
 }
 
 /**

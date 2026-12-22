@@ -1,4 +1,5 @@
 import { normalizeSlug, slugSchema } from "@warp/shared";
+import { z } from "zod";
 
 // Slug + description generation for auto-links. One batched call per run,
 // paid for by the user's own Anthropic key. Naming, not reasoning → Haiku.
@@ -89,6 +90,21 @@ function buildPrompt(
 
 // Returns one entry per candidate the model named successfully; invalid or
 // colliding slugs are dropped, not repaired — the next daily run retries.
+const responseSchema = z.object({
+  content: z.array(
+    z.object({
+      type: z.string(),
+      input: z.object({ items: z.array(z.unknown()).optional() }).optional(),
+    }),
+  ),
+});
+
+const itemSchema = z.object({
+  url: z.string(),
+  slug: z.unknown(),
+  description: z.unknown(),
+});
+
 export async function nameLinks(
   apiKey: string,
   candidates: NamingCandidate[],
@@ -115,17 +131,18 @@ export async function nameLinks(
   if (!res.ok) {
     throw new Error(`anthropic /messages failed: ${res.status}`);
   }
-  const body = (await res.json()) as {
-    content: Array<{ type: string; input?: { items?: unknown } }>;
-  };
+  const body = responseSchema.parse(await res.json());
   const toolUse = body.content.find((b) => b.type === "tool_use");
-  const items = Array.isArray(toolUse?.input?.items) ? toolUse.input.items : [];
+  const items = toolUse?.input?.items ?? [];
 
   const byUrl = new Map(candidates.map((c) => [c.url, c]));
   const taken = new Set(existingSlugs.map(normalizeSlug));
   const named: NamedLink[] = [];
-  for (const raw of items as Array<Record<string, unknown>>) {
-    if (typeof raw?.url !== "string" || !byUrl.has(raw.url)) continue;
+  for (const item of items) {
+    const parsed = itemSchema.safeParse(item);
+    if (!parsed.success) continue;
+    const raw = parsed.data;
+    if (!byUrl.has(raw.url)) continue;
     const slug = slugSchema.safeParse(raw.slug);
     if (!slug.success || slug.data.length > 12 || taken.has(slug.data))
       continue;

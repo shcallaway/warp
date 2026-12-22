@@ -28,7 +28,7 @@ export function resolvePrefixMatch<
     const matches = candidates.filter((c) => c.slug === slug);
     return (
       matches.find((c) => !c.orgId) ??
-      matches.sort(
+      matches.toSorted(
         (a, b) =>
           (a.memberSince?.getTime() ?? 0) - (b.memberSince?.getTime() ?? 0),
       )[0]

@@ -6,13 +6,9 @@
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts"
   },
-  "scripts": {
-    "typecheck": "tsc --noEmit"
-  },
+  "scripts": {},
   "dependencies": {
     "zod": "^4.4.3"
   },
-  "devDependencies": {
-    "typescript": "^5.9.0"
-  }
+  "devDependencies": {}
 }
