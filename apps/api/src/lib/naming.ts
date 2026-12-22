@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { normalizeSlug, slugSchema } from "@warp/shared";
+import { z } from "zod";
 
 // Slug + description generation for auto-links. One batched call per run,
 // paid for by the user's own Anthropic key. Naming, not reasoning → Haiku.

@@ -37,9 +37,7 @@ export async function getPatUserId(c: Context<Env>): Promise<string | null> {
   db.update(pats)
     .set({ lastUsedAt: new Date() })
     .where(eq(pats.id, row.id))
-    .catch((err: unknown) =>
-      console.error("pat last_used update failed", err),
-    );
+    .catch((err: unknown) => console.error("pat last_used update failed", err));
   return row.userId;
 }
 

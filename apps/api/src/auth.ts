@@ -44,7 +44,11 @@ async function sendEmail(to: string, subject: string, text: string) {
   }
 }
 
-type AuthHost = { apiUrl: string; appUrl: string; cookieDomain?: string | undefined };
+type AuthHost = {
+  apiUrl: string;
+  appUrl: string;
+  cookieDomain?: string | undefined;
+};
 
 /**
  * One better-auth instance per API host. The public host sets a COOKIE_DOMAIN cookie, which a
