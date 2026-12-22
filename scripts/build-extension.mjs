@@ -28,7 +28,7 @@ const server = origin(
   envOr("WARP_EXTENSION_SERVER_URL", "http://localhost:5173"),
 );
 const api = origin(envOr("WARP_EXTENSION_API_URL", server));
-const root = import.meta.dir;
+const root = join(import.meta.dir, "..", "extension");
 const out = join(root, "dist");
 await mkdir(out, { recursive: true });
 for (const name of [

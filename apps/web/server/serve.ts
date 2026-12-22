@@ -1,7 +1,7 @@
 // Serve the built SPA with a health endpoint and immutable hashed assets.
 import { join, normalize, sep } from "node:path";
 
-const root = join(import.meta.dir, process.env.DIST_DIR ?? "dist");
+const root = join(import.meta.dir, "..", process.env.DIST_DIR ?? "dist");
 const port = Number(process.env.PORT ?? 8080);
 const apiProxy = process.env.LOCAL_API_PROXY;
 if (apiProxy && apiProxy !== "http://127.0.0.1:3001") {
