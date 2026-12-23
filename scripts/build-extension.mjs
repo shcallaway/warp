@@ -52,7 +52,6 @@ for (const name of [
   "options.js",
   "popup.html",
   "popup.js",
-  "style.css",
 ]) {
   await cp(join(root, name), join(out, name), { recursive: true });
 }
