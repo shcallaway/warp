@@ -1,12 +1,17 @@
 import {
+  ActionMessage,
   Button,
   Checkbox,
-  ConfirmDialog,
   Field,
+  FormActions,
+  Inline,
   Input,
   LoadingState,
-  ActionMessage,
+  MetaLine,
+  ResourceList,
   SettingsSection,
+  Stack,
+  Timestamp,
 } from "@shcallaway/gui";
 import {
   isPresent,
@@ -14,7 +19,7 @@ import {
   settingsSchema,
   type UpdateSettingsInput,
 } from "@warp/shared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { api } from "./lib/api";
@@ -83,26 +88,32 @@ function ExtensionScan() {
   }, []);
   if (!extension)
     return (
-      <p className="text-muted-foreground">
-        Connect the Warp Chrome extension to scan browsing history.
-      </p>
+      <MetaLine
+        items={["Connect the Warp Chrome extension to scan browsing history."]}
+      />
     );
   return (
-    <>
-      <p className="text-muted-foreground">
-        {extension.historyPermission
-          ? "Browsing history enabled."
-          : "Browsing history not granted."}{" "}
-        {extension.pageFeedbackPermission
-          ? "Page feedback enabled."
-          : "Page feedback not granted."}{" "}
-        {typeof extension.lastCheckAt === "number" &&
-          `Last scan: ${new Date(extension.lastCheckAt).toLocaleString()} (${extension.lastCreated} created).`}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
+    <Stack gap="sm">
+      <MetaLine
+        items={[
+          extension.historyPermission
+            ? "Browsing history enabled"
+            : "Browsing history not granted",
+          extension.pageFeedbackPermission
+            ? "Page feedback enabled"
+            : "Page feedback not granted",
+          typeof extension.lastCheckAt === "number" ? (
+            <>
+              Last scan <Timestamp value={extension.lastCheckAt} /> (
+              {extension.lastCreated} created)
+            </>
+          ) : null,
+        ]}
+      />
+      <Inline>
         {extension.historyPermission && (
           <Button
-            variant="ghost"
+            variant="outline"
             type="button"
             disabled={pending}
             onClick={() => {
@@ -130,7 +141,7 @@ function ExtensionScan() {
         )}
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           onClick={() => {
             window.postMessage(
               { type: "warp:web-open-extension-options" },
@@ -140,9 +151,9 @@ function ExtensionScan() {
         >
           Extension options
         </Button>
-      </div>
+      </Inline>
       {scan && <ActionMessage tone="notice">{scan}</ActionMessage>}
-    </>
+    </Stack>
   );
 }
 
@@ -152,22 +163,18 @@ export function AutoLinkSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [removing, setRemoving] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const load = useCallback(() => {
     api("/api/settings", settingsSchema)
       .then((value) => {
-        if (active) setSettings(value);
+        setError("");
+        setSettings(value);
       })
       .catch((err: unknown) => {
-        if (active)
-          setError(err instanceof Error ? err.message : "Request failed");
+        setError(err instanceof Error ? err.message : "Request failed");
       });
-    return () => {
-      active = false;
-    };
   }, []);
+  useEffect(load, [load]);
 
   async function submit(body: UpdateSettingsInput) {
     setBusy(true);
@@ -197,12 +204,50 @@ export function AutoLinkSettings() {
 
   return (
     <SettingsSection title="Auto-links">
-      <div className="grid gap-4">
+      <Stack>
         <ExtensionScan />
         {!settings && !error && <LoadingState />}
+        {!settings && error && (
+          <Stack gap="sm">
+            <ActionMessage tone="error">{error}</ActionMessage>
+            <Inline>
+              <Button type="button" variant="outline" onClick={load}>
+                Retry
+              </Button>
+            </Inline>
+          </Stack>
+        )}
+        {settings?.hasAnthropicKey === true && (
+          <ResourceList
+            aria-label="Anthropic API key"
+            items={[
+              {
+                id: "anthropic-key",
+                title: "Anthropic API key",
+                description: settings.anthropicKeyInvalid
+                  ? "Anthropic rejected this key. Replace it to resume creating auto-links."
+                  : `Ends in ${settings.anthropicKeyLast4}`,
+                ...(settings.anthropicKeyInvalid
+                  ? { status: "attention" as const }
+                  : {}),
+                menu: [
+                  {
+                    label: "Remove key",
+                    onSelect: () => {
+                      save({ removeAnthropicKey: true });
+                    },
+                    confirm: {
+                      title: "Remove the key and disable auto-links?",
+                      confirmLabel: "Remove key",
+                    },
+                  },
+                ],
+              },
+            ]}
+          />
+        )}
         {settings && (
           <form
-            className="grid max-w-md gap-4"
             key={JSON.stringify(settings)}
             onSubmit={(event) => {
               event.preventDefault();
@@ -214,97 +259,59 @@ export function AutoLinkSettings() {
               });
             }}
           >
-            {settings.anthropicKeyInvalid && (
-              <ActionMessage tone="error">
-                Anthropic rejected the stored key. Replace it to resume creating
-                auto-links.
-              </ActionMessage>
-            )}
-            <Field
-              label={
-                settings.hasAnthropicKey
-                  ? "Replace Anthropic API key"
-                  : "Anthropic API key"
-              }
-              hint={
-                settings.hasAnthropicKey
-                  ? `Stored key ends in ${settings.anthropicKeyLast4}.`
-                  : undefined
-              }
-            >
-              <Input
-                type="password"
-                value={key}
-                autoComplete="off"
-                onChange={(event) => {
-                  setKey(event.target.value);
-                }}
-              />
-            </Field>
-            <label
-              htmlFor="auto-links-enabled"
-              className="flex items-center gap-2 p-2"
-            >
-              <Checkbox
-                id="auto-links-enabled"
-                name="enabled"
-                defaultChecked={settings.autoLinksEnabled}
-                disabled={!settings.hasAnthropicKey && !key.trim()}
-              />
-              Enable auto-links
-            </label>
-            <Field label="Maximum auto-links">
-              <Input
-                type="number"
-                name="limit"
-                min="1"
-                max="100"
-                step="1"
-                required
-                defaultValue={settings.maxAutoLinks}
-              />
-            </Field>
-            {isPresent(settings.lastAutoRunAt) && (
-              <small className="text-muted-foreground">
-                Last run:{" "}
-                <time dateTime={settings.lastAutoRunAt}>
-                  {new Date(settings.lastAutoRunAt).toLocaleString()}
-                </time>
-              </small>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={busy}>
-                Save settings
-              </Button>
-              {settings.hasAnthropicKey && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    setRemoving(true);
+            <Stack>
+              <Field
+                label={
+                  settings.hasAnthropicKey
+                    ? "Replace Anthropic API key"
+                    : "Anthropic API key"
+                }
+              >
+                <Input
+                  type="password"
+                  value={key}
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setKey(event.target.value);
                   }}
-                >
-                  Remove key
-                </Button>
+                />
+              </Field>
+              <Field label="Enable auto-links">
+                <Checkbox
+                  name="enabled"
+                  defaultChecked={settings.autoLinksEnabled}
+                  disabled={!settings.hasAnthropicKey && !key.trim()}
+                />
+              </Field>
+              <Field label="Maximum auto-links">
+                <Input
+                  type="number"
+                  name="limit"
+                  min="1"
+                  max="100"
+                  step="1"
+                  required
+                  defaultValue={settings.maxAutoLinks}
+                />
+              </Field>
+              {isPresent(settings.lastAutoRunAt) && (
+                <MetaLine
+                  items={[
+                    <>
+                      Last run <Timestamp value={settings.lastAutoRunAt} />
+                    </>,
+                  ]}
+                />
               )}
-            </div>
+              <FormActions submitLabel="Save settings" submitting={busy} />
+            </Stack>
           </form>
         )}
-        <ConfirmDialog
-          open={removing}
-          onOpenChange={setRemoving}
-          title="Remove the key and disable auto-links?"
-          confirmLabel="Remove key"
-          destructive
-          onConfirm={() => {
-            setRemoving(false);
-            save({ removeAnthropicKey: true });
-          }}
-        />
-        {error && <ActionMessage tone="error">{error}</ActionMessage>}
+        {settings && error && (
+          <ActionMessage tone="error">{error}</ActionMessage>
+        )}
         {notice && <ActionMessage tone="notice">{notice}</ActionMessage>}
-      </div>
+      </Stack>
     </SettingsSection>
   );
 }

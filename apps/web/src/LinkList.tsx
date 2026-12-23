@@ -1,26 +1,18 @@
 import {
   ActionMessage,
   Button,
-  Dialog,
-  EmptyState,
+  DetailSheet,
   Field,
-  FilterBar,
+  FormActions,
   Input,
   ListPage,
+  type ResourceListItem,
   Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  Stack,
 } from "@shcallaway/gui";
 import { isPresent, type Link, linkSchema } from "@warp/shared";
 import { MAX_DESCRIPTION_LENGTH } from "@warp/shared/constants";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 
 import { api, API_URL, send } from "./lib/api";
@@ -35,12 +27,9 @@ type Scope = z.infer<typeof scopeSchema>;
 type Sort = z.infer<typeof sortSchema>;
 type Editor = { link: Link } | { slug: string; url?: string };
 const slugOrder = new Intl.Collator(undefined, { numeric: true });
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const exactDate = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const numberFormat = new Intl.NumberFormat();
+
+const PAGE_SIZE = 50;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Request failed";
@@ -76,104 +65,42 @@ function listStatus(state: {
   return state.filtered ? "no-results" : "empty";
 }
 
-function dialogTitle(deleting: boolean, editing: boolean): string {
-  if (deleting) return "Delete link?";
-  return editing ? "Edit link" : "New link";
-}
-
-function LinkResults({
-  links,
-  scope,
-  onEdit,
-}: {
-  links: Link[];
-  scope: Scope;
-  onEdit: (link: Link, control: HTMLElement) => void;
-}) {
-  return (
-    <Table
-      className="table-fixed"
-      aria-label={scope === "team" ? "Team links" : "Personal links"}
-    >
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">Shortcut</TableHead>
-          <TableHead scope="col" numeric className="w-14 sm:w-20">
-            Hits
-          </TableHead>
-          <TableHead scope="col" className="w-24 sm:w-36">
-            Last used
-          </TableHead>
-          <TableHead scope="col" className="w-16 text-right">
-            <span className="sr-only">Actions</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {links.map((link) => (
-          <TableRow key={link.id}>
-            <TableCell className="whitespace-normal">
-              <a
-                className="block truncate font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
-                title={`w/${link.slug}`}
-                href={`${API_URL}/w/${encodeURIComponent(link.slug)}`}
-              >
-                w/{link.slug}
-              </a>
-              {link.org && (
-                <span
-                  className="block truncate text-ui text-muted-foreground"
-                  title={link.org.name}
-                >
-                  {link.org.name}
-                </span>
-              )}
-              <span
-                className="block truncate text-ui text-muted-foreground"
-                title={link.url}
-              >
-                {link.url}
-              </span>
-              {isPresent(link.description) && (
-                <span
-                  className="block truncate text-ui text-muted-foreground"
-                  title={link.description}
-                >
-                  {link.description}
-                </span>
-              )}
-            </TableCell>
-            <TableCell numeric>{numberFormat.format(link.hits)}</TableCell>
-            <TableCell className="whitespace-normal text-ui text-muted-foreground">
-              {isPresent(link.lastUsedAt) ? (
-                <time
-                  dateTime={link.lastUsedAt}
-                  title={exactDate.format(new Date(link.lastUsedAt))}
-                >
-                  {dateFormat.format(new Date(link.lastUsedAt))}
-                </time>
-              ) : (
-                "Never"
-              )}
-            </TableCell>
-            <TableCell className="text-right">
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                aria-label={`Edit w/${link.slug}${link.org ? ` (${link.org.name})` : ""}`}
-                onClick={(event) => {
-                  onEdit(link, event.currentTarget);
-                }}
-              >
-                Edit
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+function toItem(
+  link: Link,
+  onEdit: (link: Link) => void,
+  onDelete: (link: Link) => void,
+): ResourceListItem {
+  return {
+    id: link.id,
+    title: `w/${link.slug}`,
+    description: link.url,
+    meta: [link.org?.name, numberFormat.format(link.hits) + " hits"].filter(
+      isPresent,
+    ),
+    timestamps: isPresent(link.lastUsedAt)
+      ? [{ label: "Last used", at: link.lastUsedAt }]
+      : [],
+    onOpen: () => {
+      onEdit(link);
+    },
+    action: {
+      label: "Open",
+      href: `${API_URL}/w/${encodeURIComponent(link.slug)}`,
+    },
+    menu: [
+      {
+        label: "Delete",
+        onSelect: () => {
+          onDelete(link);
+        },
+        confirm: {
+          title: `Delete w/${link.slug}?`,
+          description: `w/${link.slug} will stop redirecting.`,
+          confirmLabel: "Delete link",
+        },
+      },
+    ],
+  };
 }
 
 function readRequest() {
@@ -192,24 +119,19 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
   const [scope, setScope] = useState<Scope>("personal");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("slug");
+  const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [request] = useState(readRequest);
-  const newButton = useRef<HTMLButtonElement>(null);
-  const searchBar = useRef<HTMLDivElement>(null);
-  const activeTab = useRef<HTMLButtonElement>(null);
-  const openingControl = useRef<HTMLElement | null>(null);
-
-  function openEditor(next: Editor, control: HTMLElement) {
-    openingControl.current = control;
-    setEditor(next);
-  }
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     api("/api/links", linksSchema)
       .then(({ links: loaded }) => {
         if (!active) return;
+        setError("");
         setLinks(loaded);
+        if (attempt > 0) return;
         if (isPresent(request.edit)) {
           const link =
             loaded.find((item) => item.id === request.edit) ??
@@ -236,7 +158,17 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, attempt]);
+
+  const remove = useCallback((link: Link) => {
+    send(`/api/links/${link.id}`, { method: "DELETE" })
+      .then(() => {
+        setLinks((current) => (current ?? []).filter((l) => l.id !== link.id));
+      })
+      .catch((err: unknown) => {
+        setError(errorMessage(err));
+      });
+  }, []);
 
   const needle = query.trim().toLowerCase();
   const scoped =
@@ -254,112 +186,100 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
         slugOrder.compare(a.org?.name ?? "", b.org?.name ?? "")
       );
     });
-
-  function clearSearch() {
-    setQuery("");
-    searchBar.current?.querySelector("input")?.focus();
-  }
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const current = Math.min(page, pageCount);
+  const shown = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   return (
     <>
       <ListPage
         title="Links"
-        actions={
+        action={
           <Button
-            ref={newButton}
             type="button"
             disabled={!links || (scope === "team" && !orgs.length)}
-            onClick={(event) => {
-              openEditor({ slug: "" }, event.currentTarget);
+            onClick={() => {
+              setEditor({ slug: "" });
             }}
           >
             New link
           </Button>
         }
-        tabs={
-          <Tabs
-            value={scope}
-            onValueChange={(value) => {
-              setScope(scopeSchema.parse(value));
-            }}
-          >
-            <TabsList aria-label="Link scope">
-              <TabsTrigger
-                ref={scope === "personal" ? activeTab : undefined}
-                value="personal"
-              >
-                Personal
-              </TabsTrigger>
-              <TabsTrigger
-                ref={scope === "team" ? activeTab : undefined}
-                value="team"
-              >
-                Team
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        }
+        tabs={{
+          items: [
+            { value: "personal", label: "Personal" },
+            { value: "team", label: "Team" },
+          ],
+          value: scope,
+          onValueChange: (value) => {
+            setScope(scopeSchema.parse(value));
+            setPage(1);
+          },
+        }}
+        search={{
+          value: query,
+          placeholder: "Search links",
+          onChange: (value) => {
+            setQuery(value);
+            setPage(1);
+          },
+        }}
+        filters={[
+          {
+            label: "Sort by",
+            value: sort,
+            onChange: (value) => {
+              setSort(sortSchema.parse(value));
+            },
+            options: [
+              { value: "slug", label: "Shortcut" },
+              { value: "hits", label: "Most hits" },
+              { value: "recent", label: "Last used" },
+            ],
+          },
+        ]}
         status={listStatus({
           loaded: links !== null,
           hasError: error !== "",
           visibleCount: visible.length,
           filtered: needle !== "" && scoped.length > 0,
         })}
-        error={error}
-        onClearFilters={clearSearch}
-        emptyState={
-          <EmptyState
-            title={
-              scope === "team" && !orgs.length
-                ? "Create or join an organization to share links."
-                : "No links yet."
-            }
-          />
-        }
-        filters={
-          <FilterBar
-            ref={searchBar}
-            search={{
-              "aria-label": "Search links",
-              placeholder: "Search links",
-              value: query,
-              onChange: (event) => {
-                setQuery(event.target.value);
-              },
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="link-sort"
-                className="shrink-0 text-ui text-muted-foreground"
-              >
-                Sort by
-              </label>
-              <Select
-                id="link-sort"
-                value={sort}
-                onChange={(event) => {
-                  setSort(sortSchema.parse(event.target.value));
-                }}
-              >
-                <option value="slug">Shortcut</option>
-                <option value="hits">Most hits</option>
-                <option value="recent">Last used</option>
-              </Select>
-            </div>
-          </FilterBar>
-        }
-      >
-        {links && visible.length > 0 && (
-          <LinkResults
-            links={visible}
-            scope={scope}
-            onEdit={(link, control) => {
-              openEditor({ link }, control);
-            }}
-          />
+        {...(error === "" ? {} : { error })}
+        onRetry={() => {
+          setError("");
+          setAttempt((n) => n + 1);
+        }}
+        onClearFilters={() => {
+          setQuery("");
+        }}
+        empty={{
+          title:
+            scope === "team" && !orgs.length
+              ? "Create or join an organization to share links."
+              : "No links yet.",
+        }}
+        items={shown.map((link) =>
+          toItem(
+            link,
+            (target) => {
+              setEditor({ link: target });
+            },
+            remove,
+          ),
         )}
-      </ListPage>
+        aria-label={scope === "team" ? "Team links" : "Personal links"}
+        {...(pageCount > 1
+          ? {
+              pagination: {
+                page: current,
+                pageCount,
+                total: visible.length,
+                pageSize: PAGE_SIZE,
+                onPageChange: setPage,
+              },
+            }
+          : {})}
+      />
       {editor && (
         <LinkEditor
           editor={editor}
@@ -368,21 +288,11 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           onClose={() => {
             setEditor(null);
           }}
-          restoreFocus={() => {
-            if (openingControl.current?.isConnected === true)
-              openingControl.current.focus();
-            else if (newButton.current && !newButton.current.disabled)
-              newButton.current.focus();
-            else activeTab.current?.focus();
-            openingControl.current = null;
-          }}
-          onChange={(changed, deletedId) => {
-            setLinks((current) => {
-              const remaining = (current ?? []).filter(
-                (link) => link.id !== (changed?.id ?? deletedId),
-              );
-              return changed ? [...remaining, changed] : remaining;
-            });
+          onChange={(changed) => {
+            setLinks((existing) => [
+              ...(existing ?? []).filter((link) => link.id !== changed.id),
+              changed,
+            ]);
           }}
         />
       )}
@@ -396,23 +306,16 @@ function LinkEditor({
   orgs,
   onClose,
   onChange,
-  restoreFocus,
 }: {
   editor: Editor;
   scope: Scope;
   orgs: Org[];
   onClose: () => void;
-  onChange: (link: Link | null, deletedId?: string) => void;
-  restoreFocus: () => void;
+  onChange: (link: Link) => void;
 }) {
   const editing = "link" in editor ? editor.link : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const deleteButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (deleting) deleteButton.current?.focus();
-  }, [deleting]);
 
   async function execute(task: () => Promise<void>) {
     setBusy(true);
@@ -421,13 +324,10 @@ function LinkEditor({
       await task();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
-  }
-  function run(task: () => Promise<void>) {
-    execute(task).catch(console.error);
   }
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -438,7 +338,7 @@ function LinkEditor({
       url: read("url"),
       description: read("description") || null,
     };
-    run(async () => {
+    execute(async () => {
       const { link } = await (editing
         ? api(`/api/links/${editing.id}`, linkResponseSchema, {
             method: "PATCH",
@@ -453,64 +353,26 @@ function LinkEditor({
             }),
           }));
       onChange(link);
-    });
+    }).catch(console.error);
   }
   return (
-    <Dialog
+    <DetailSheet
       open
-      title={dialogTitle(deleting, editing !== null)}
-      dismissible={!busy}
-      onClose={onClose}
-      contentProps={{
-        className: "[&>[data-slot=dialog-close]]:hidden",
-        "aria-describedby": deleting ? "delete-link-description" : undefined,
-        onEscapeKeyDown: (event) => {
-          if (busy) event.preventDefault();
-        },
-        onPointerDownOutside: (event) => {
-          event.preventDefault();
-        },
-        onCloseAutoFocus: (event) => {
-          event.preventDefault();
-          restoreFocus();
-        },
+      title={editing ? "Edit link" : "New link"}
+      onClose={() => {
+        if (!busy) onClose();
       }}
+      footer={
+        <FormActions
+          form="link-form"
+          submitLabel={editing ? "Save link" : "Create link"}
+          submitting={busy}
+          onCancel={onClose}
+        />
+      }
     >
-      {editing && deleting ? (
-        <>
-          <p id="delete-link-description">
-            w/{editing.slug} will stop redirecting from this namespace.
-          </p>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              ref={deleteButton}
-              variant="ghost"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setDeleting(false);
-                setError("");
-              }}
-            >
-              Back
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => {
-                run(async () => {
-                  await send(`/api/links/${editing.id}`, { method: "DELETE" });
-                  onChange(null, editing.id);
-                });
-              }}
-            >
-              Delete link
-            </Button>
-          </div>
-        </>
-      ) : (
-        <form onSubmit={save} className="grid gap-3">
+      <form id="link-form" onSubmit={save}>
+        <Stack>
           <Field label="Shortcut">
             <Input
               name="slug"
@@ -527,7 +389,7 @@ function LinkEditor({
               defaultValue={"link" in editor ? editor.link.url : editor.url}
             />
           </Field>
-          <Field label="Description">
+          <Field label="Description (optional)">
             <Input
               name="description"
               maxLength={MAX_DESCRIPTION_LENGTH}
@@ -545,36 +407,9 @@ function LinkEditor({
               </Select>
             </Field>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {editing && (
-              <Button
-                className="mr-auto"
-                variant="ghost"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setDeleting(true);
-                  setError("");
-                }}
-              >
-                Delete
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {editing ? "Save link" : "Create link"}
-            </Button>
-          </div>
-        </form>
-      )}
-      {error && <ActionMessage tone="error">{error}</ActionMessage>}
-    </Dialog>
+          {error && <ActionMessage tone="error">{error}</ActionMessage>}
+        </Stack>
+      </form>
+    </DetailSheet>
   );
 }
