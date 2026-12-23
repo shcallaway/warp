@@ -2,6 +2,7 @@
 builder = "dockerfile"
 
 [deploy]
+restartPolicyType = "ON_FAILURE"
 startCommand = "sh -ec 'bun apps/api/src/db/migrate.ts && exec bun apps/api/src/index.ts'"
 healthcheckPath = "/health"
 healthcheckTimeout = 120
