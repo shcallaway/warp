@@ -4,25 +4,24 @@ import {
   AuthDivider,
   AuthScreen,
   Button,
-  ConfirmDialog,
-  CopyField,
   Field,
+  FormActions,
+  Inline,
   Input,
-  ListRow,
-  ListRowActions,
-  ListRowContent,
-  ListRowTitle,
-  DataList,
-  DocsPage,
   LoadingState,
   Page,
-  Prose,
+  ResourceList,
+  SecretReveal,
   Select,
   SettingsPage,
   SettingsSection,
   SiteFooter,
   SiteHeader,
   SiteShell,
+  DocsPage,
+  Prose,
+  Stack,
+  TextLink,
 } from "@shcallaway/gui";
 import { Link2, Settings as SettingsIcon } from "@shcallaway/gui/icons";
 import { isPresent } from "@warp/shared";
@@ -109,7 +108,7 @@ function SignIn() {
       });
   }, []);
   return (
-    <AuthScreen title="Sign in" cardClassName="space-y-4">
+    <AuthScreen title="Sign in">
       {params.has("error") && (
         <ActionMessage tone="error">
           {params.get("error") === "new_user_signup_disabled"
@@ -122,7 +121,6 @@ function SignIn() {
           <Button
             type="button"
             variant="outline"
-            className="w-full"
             disabled={action.busy}
             onClick={() => {
               action.run(async () => {
@@ -142,7 +140,6 @@ function SignIn() {
         </>
       )}
       <form
-        className="grid gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           const email = field(new FormData(event.currentTarget), "email");
@@ -161,16 +158,19 @@ function SignIn() {
           });
         }}
       >
-        <Field label="Email">
-          <Input type="email" name="email" required />
-        </Field>
-        <Button disabled={action.busy} type="submit" className="w-full">
-          Send sign-in link
-        </Button>
+        <Stack>
+          <Field label="Email">
+            <Input type="email" name="email" required />
+          </Field>
+          <FormActions
+            submitLabel="Send sign-in link"
+            submitting={action.busy}
+          />
+        </Stack>
       </form>
-      <ActionMessage tone="notice" className="empty:hidden">
-        {action.status}
-      </ActionMessage>
+      {action.status && (
+        <ActionMessage tone="notice">{action.status}</ActionMessage>
+      )}
     </AuthScreen>
   );
 }
@@ -178,50 +178,119 @@ function SignIn() {
 function Invitation({ id }: { id: string }) {
   const action = useAction();
   return (
-    <Page title="Organization invitation">
-      <Button
-        disabled={action.busy}
-        type="button"
-        onClick={() => {
-          action.run(async () => {
-            const { error } = await authClient.organization.acceptInvitation({
-              invitationId: id,
+    <Page
+      title="Organization invitation"
+      action={
+        <Button
+          disabled={action.busy}
+          type="button"
+          onClick={() => {
+            action.run(async () => {
+              const { error } = await authClient.organization.acceptInvitation({
+                invitationId: id,
+              });
+              if (error)
+                throw new Error(
+                  error.message ?? "Could not accept the invitation",
+                );
+              location.assign("/");
             });
-            if (error)
-              throw new Error(
-                error.message ?? "Could not accept the invitation",
-              );
-            location.assign("/");
-          });
-        }}
-      >
-        Accept invitation
-      </Button>
-      <p role="status" className="empty:hidden">
-        {action.status}
-      </p>
+          }}
+        >
+          Accept invitation
+        </Button>
+      }
+    >
+      {action.status && (
+        <ActionMessage tone="error">{action.status}</ActionMessage>
+      )}
     </Page>
   );
 }
 
-function Settings() {
-  const organizations = useListOrganizations();
-  const orgs = organizations.data ?? [];
-  const [loadError, setLoadError] = useState("");
+type Org = { id: string; name: string };
+
+function TokensSection({
+  tokens,
+  refreshTokens,
+}: {
+  tokens: { id: string; name: string }[];
+  refreshTokens: () => Promise<void>;
+}) {
   const [token, setToken] = useState("");
-  const [tokens, setTokens] = useState<{ id: string; name: string }[]>([]);
   const tokenAction = useAction();
+  return (
+    <SettingsSection title="API tokens">
+      <Stack>
+        {tokens.length > 0 && (
+          <ResourceList
+            aria-label="API tokens"
+            items={tokens.map(({ id, name }) => ({
+              id,
+              title: name,
+              menu: [
+                {
+                  label: "Revoke",
+                  onSelect: () => {
+                    tokenAction.run(async () => {
+                      await send(`/api/tokens/${id}`, { method: "DELETE" });
+                      setToken("");
+                      await refreshTokens();
+                    });
+                  },
+                  confirm: {
+                    title: `Revoke ${name}?`,
+                    confirmLabel: "Revoke",
+                  },
+                },
+              ],
+            }))}
+          />
+        )}
+        {token && (
+          <SecretReveal
+            value={token}
+            title="Copy this token now"
+            description="It is shown only once."
+            label="API token"
+          />
+        )}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const element = event.currentTarget;
+            tokenAction.run(async () => {
+              const result = await api("/api/tokens", createdTokenSchema, {
+                method: "POST",
+                body: JSON.stringify({ name: field(form, "name") }),
+              });
+              setToken(result.token);
+              element.reset();
+              await refreshTokens();
+            });
+          }}
+        >
+          <Stack>
+            <Field label="Token name">
+              <Input name="name" required />
+            </Field>
+            <FormActions
+              submitLabel="Create token"
+              submitting={tokenAction.busy}
+            />
+          </Stack>
+        </form>
+        {tokenAction.status && (
+          <ActionMessage tone="error">{tokenAction.status}</ActionMessage>
+        )}
+      </Stack>
+    </SettingsSection>
+  );
+}
+
+function OrganizationsSection({ orgs }: { orgs: Org[] }) {
   const orgAction = useAction();
-
-  const refreshTokens = useCallback(async () => {
-    setTokens((await api("/api/tokens", tokensSchema)).tokens);
-  }, []);
-  useEffect(() => {
-    refreshTokens().catch((err: unknown) => {
-      setLoadError(errorMessage(err));
-    });
-  }, [refreshTokens]);
-
   function createOrg(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -237,168 +306,140 @@ function Settings() {
       orgAction.setStatus("Organization created.");
     });
   }
-
-  const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(
-    null,
-  );
-
   return (
-    <SettingsPage title="Settings">
-      {loadError && <ActionMessage tone="error">{loadError}</ActionMessage>}
-      <SettingsSection title="API tokens">
-        <div className="grid gap-6">
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const element = event.currentTarget;
-              tokenAction.run(async () => {
-                const result = await api("/api/tokens", createdTokenSchema, {
-                  method: "POST",
-                  body: JSON.stringify({ name: field(form, "name") }),
-                });
-                setToken(result.token);
-                element.reset();
-                await refreshTokens();
-              });
-            }}
-          >
-            <Field label="Token name">
-              <Input name="name" required />
-            </Field>
-            <div>
-              <Button disabled={tokenAction.busy} type="submit">
-                Create token
-              </Button>
-            </div>
-          </form>
-          {token && (
-            <Field label="Copy this token now. It is shown only once.">
-              <CopyField value={token} label="API token" />
-            </Field>
-          )}
-          <ActionMessage tone="notice" className="empty:hidden">
-            {tokenAction.status}
-          </ActionMessage>
-          {tokens.length > 0 && (
-            <DataList>
-              {tokens.map(({ id, name }) => (
-                <ListRow key={id} interactive={false}>
-                  <ListRowContent>
-                    <ListRowTitle>{name}</ListRowTitle>
-                  </ListRowContent>
-                  <ListRowActions>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      disabled={tokenAction.busy}
-                      onClick={() => {
-                        setRevoking({ id, name });
-                      }}
-                    >
-                      Revoke
-                    </Button>
-                  </ListRowActions>
-                </ListRow>
-              ))}
-            </DataList>
-          )}
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Organizations">
-        <div className="grid gap-6">
-          {orgs.length > 0 && (
-            <DataList>
-              {orgs.map((org) => (
-                <ListRow key={org.id} interactive={false}>
-                  <ListRowContent>
-                    <ListRowTitle>{org.name}</ListRowTitle>
-                  </ListRowContent>
-                </ListRow>
-              ))}
-            </DataList>
-          )}
-          <form onSubmit={createOrg} className="grid gap-4">
+    <SettingsSection title="Organizations">
+      <Stack>
+        {orgs.length > 0 && (
+          <ResourceList
+            aria-label="Organizations"
+            items={orgs.map((org) => ({ id: org.id, title: org.name }))}
+          />
+        )}
+        <form onSubmit={createOrg}>
+          <Stack>
             <Field label="Name">
               <Input name="name" required />
             </Field>
-            <Field label="Organization slug">
+            <Field
+              label="Organization slug"
+              hint="Lowercase letters, numbers and dashes."
+            >
               <Input name="slug" pattern="[a-z0-9\-]+" required />
             </Field>
-            <div>
-              <Button disabled={orgAction.busy} type="submit">
-                Create organization
-              </Button>
-            </div>
-          </form>
-          {orgs.length > 0 && (
-            <form
-              className="grid gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const element = event.currentTarget;
-                orgAction.run(async () => {
-                  const { error } = await authClient.organization.inviteMember({
-                    organizationId: field(form, "orgId"),
-                    email: field(form, "email"),
-                    role: "member",
-                  });
-                  if (error)
-                    throw new Error(
-                      error.message ?? "Could not send the invitation",
-                    );
-                  element.reset();
-                  orgAction.setStatus("Invitation sent.");
+            <FormActions
+              submitLabel="Create organization"
+              submitting={orgAction.busy}
+            />
+          </Stack>
+        </form>
+        {orgAction.status && (
+          <ActionMessage
+            tone={
+              orgAction.status === "Organization created." ? "notice" : "error"
+            }
+          >
+            {orgAction.status}
+          </ActionMessage>
+        )}
+      </Stack>
+    </SettingsSection>
+  );
+}
+
+function InviteSection({ orgs }: { orgs: Org[] }) {
+  const inviteAction = useAction();
+  return (
+    <SettingsSection title="Invite a teammate">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const element = event.currentTarget;
+          inviteAction.run(async () => {
+            const { error } = await authClient.organization.inviteMember({
+              organizationId: field(form, "orgId"),
+              email: field(form, "email"),
+              role: "member",
+            });
+            if (error)
+              throw new Error(error.message ?? "Could not send the invitation");
+            element.reset();
+            inviteAction.setStatus("Invitation sent.");
+          });
+        }}
+      >
+        <Stack>
+          <Field label="Organization">
+            <Select name="orgId">
+              {orgs.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Email">
+            <Input type="email" name="email" required />
+          </Field>
+          <FormActions
+            submitLabel="Send invitation"
+            submitting={inviteAction.busy}
+          />
+          {inviteAction.status && (
+            <ActionMessage
+              tone={
+                inviteAction.status === "Invitation sent." ? "notice" : "error"
+              }
+            >
+              {inviteAction.status}
+            </ActionMessage>
+          )}
+        </Stack>
+      </form>
+    </SettingsSection>
+  );
+}
+
+function Settings() {
+  const organizations = useListOrganizations();
+  const orgs = organizations.data ?? [];
+  const [loadError, setLoadError] = useState("");
+  const [tokens, setTokens] = useState<{ id: string; name: string }[]>([]);
+
+  const refreshTokens = useCallback(async () => {
+    setTokens((await api("/api/tokens", tokensSchema)).tokens);
+  }, []);
+  useEffect(() => {
+    refreshTokens().catch((err: unknown) => {
+      setLoadError(errorMessage(err));
+    });
+  }, [refreshTokens]);
+
+  return (
+    <SettingsPage title="Settings">
+      {loadError && (
+        <Stack gap="sm">
+          <ActionMessage tone="error">{loadError}</ActionMessage>
+          <Inline>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setLoadError("");
+                refreshTokens().catch((err: unknown) => {
+                  setLoadError(errorMessage(err));
                 });
               }}
             >
-              <Field label="Organization">
-                <Select name="orgId">
-                  {orgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Invite by email">
-                <Input type="email" name="email" required />
-              </Field>
-              <div>
-                <Button disabled={orgAction.busy} type="submit">
-                  Send invitation
-                </Button>
-              </div>
-            </form>
-          )}
-          <ActionMessage tone="notice" className="empty:hidden">
-            {orgAction.status}
-          </ActionMessage>
-        </div>
-      </SettingsSection>
+              Retry
+            </Button>
+          </Inline>
+        </Stack>
+      )}
+      <TokensSection tokens={tokens} refreshTokens={refreshTokens} />
+      <OrganizationsSection orgs={orgs} />
+      {orgs.length > 0 && <InviteSection orgs={orgs} />}
       <AutoLinkSettings />
-      <ConfirmDialog
-        open={revoking !== null}
-        onOpenChange={(open) => {
-          if (!open) setRevoking(null);
-        }}
-        title={`Revoke ${revoking?.name ?? "token"}?`}
-        confirmLabel="Revoke"
-        destructive
-        onConfirm={() => {
-          const target = revoking;
-          setRevoking(null);
-          if (!target) return;
-          tokenAction.run(async () => {
-            await send(`/api/tokens/${target.id}`, { method: "DELETE" });
-            setToken("");
-            await refreshTokens();
-          });
-        }}
-      />
     </SettingsPage>
   );
 }
@@ -406,15 +447,7 @@ function Settings() {
 function ExtensionGuide() {
   return (
     <SiteShell
-      header={
-        <SiteHeader
-          brand={
-            <a className="font-semibold" href="/">
-              warp
-            </a>
-          }
-        />
-      }
+      header={<SiteHeader brand={<TextLink href="/">warp</TextLink>} />}
       footer={<SiteFooter>Warp</SiteFooter>}
     >
       <DocsPage title="Warp Chrome extension">
@@ -496,7 +529,7 @@ function Signed({
       ]}
       user={{
         ...(isPresent(session.user.name) ? { name: session.user.name } : {}),
-        ...(isPresent(session.user.email) ? { email: session.user.email } : {}),
+        email: isPresent(session.user.email) ? session.user.email : "",
         onSignOut: () => {
           action.run(async () => {
             const { error: signOutError } = await authClient.signOut();
