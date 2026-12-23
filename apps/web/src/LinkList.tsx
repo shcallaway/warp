@@ -244,7 +244,7 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           visibleCount: visible.length,
           filtered: needle !== "" && scoped.length > 0,
         })}
-        error={error === "" ? undefined : error}
+        {...(error === "" ? {} : { error })}
         onRetry={() => {
           setError("");
           setAttempt((n) => n + 1);
@@ -268,17 +268,17 @@ export function LinkList({ orgs }: { orgs: Org[] }) {
           ),
         )}
         aria-label={scope === "team" ? "Team links" : "Personal links"}
-        pagination={
-          pageCount > 1
-            ? {
+        {...(pageCount > 1
+          ? {
+              pagination: {
                 page: current,
                 pageCount,
                 total: visible.length,
                 pageSize: PAGE_SIZE,
                 onPageChange: setPage,
-              }
-            : undefined
-        }
+              },
+            }
+          : {})}
       />
       {editor && (
         <LinkEditor
