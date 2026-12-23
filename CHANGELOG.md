@@ -1,5 +1,5 @@
 # Changelog
 
-## Unreleased
+## v0.1.0 — 2026-12-23
 
-- First public version. There are no tagged releases yet; each release will add a section here with what changed, what breaks and how to upgrade.
+- First tagged release, of the current main. Nothing breaks; pin this tag to stay on a known version.
