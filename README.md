@@ -2,6 +2,7 @@
 
 warp is a go-links server for people and AI agents to save, find, and share short URLs; it's not the Warp terminal.
 
+[![CI](https://github.com/shcallaway/warp/actions/workflows/ci.yml/badge.svg)](https://github.com/shcallaway/warp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![The warp dashboard showing personal go-links and one redirect for w/runbook](docs/personal-and-org-links.png)
