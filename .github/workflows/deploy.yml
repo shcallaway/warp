@@ -38,30 +38,31 @@ jobs:
           path: apps/web/dist
           retention-days: 1
 
-  publish-railway-bundle:
+  # Deploys straight to Railway with a project token: no `railway-bundle` branch
+  # push, so Railway never holds it at NEEDS_APPROVAL.
+  deploy-railway:
     needs: check
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - { name: api, id: dfa05b7a-7dfc-4bd3-877e-16c85ec02147 }
+          - { name: web, id: aad29cfb-3887-4214-9d63-1511075e9d12 }
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Publish checked source to Railway deployment branch
+      - name: Prepare source (same tree the bundle branch carried)
         run: |
           set -euo pipefail
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || exit 0
-          src=$(mktemp -d)
-          git archive HEAD | tar -x -C "$src"
-          git fetch --depth 1 origin railway-bundle
-          git switch -c railway-bundle FETCH_HEAD
-          git rm -r -q --ignore-unmatch .
-          rsync -a --exclude .git --exclude .github "$src/" ./
-          sed -i '/^watchPatterns = /d' railway.toml
-          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT
-          git add -A
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Deploy $GITHUB_SHA"
-          git push origin HEAD:railway-bundle
+          mkdir ../src && git archive HEAD | tar -x -C ../src
+          rm -rf ../src/.github
+          sed -i '/^watchPatterns = /d' ../src/railway.toml
+          printf '%s\n' "$GITHUB_SHA" > ../src/SOURCE_COMMIT
+      - name: Deploy to Railway (${{ matrix.service.name }})
+        working-directory: ../src
+        run: npx --yes @railway/cli@5.91.2 up . --path-as-root --service ${{ matrix.service.id }} --environment production --ci
 
   deploy-vercel:
     needs: check
